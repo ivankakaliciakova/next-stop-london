@@ -76,6 +76,7 @@ h3{font-size:15px;margin:18px 0 8px;color:var(--mut);font-weight:600}
 .meta{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:8px;gap:8px;flex-wrap:wrap}
 .note{font-size:13px;color:var(--mut);margin:8px 0}
 .empty{padding:16px 14px;color:#bbb}
+.busy{background:#111;color:#fff;padding:6px 16px;font-size:14px;text-align:center}
 .banner{background:var(--red);color:#fff;padding:8px 16px;font-size:14px}
 .banner button{background:#fff;color:var(--red);border:0;border-radius:4px;padding:4px 10px;margin-inline-start:8px;font-weight:700}
 .status{font-size:14px;padding:10px 12px;background:var(--soft);border-inline-start:6px solid var(--c);margin-bottom:8px}
@@ -106,6 +107,7 @@ body.mapfull #panel{display:none}
   <button id="keyBtn" title="Optional TfL API key">API key</button>
 </header>
 <div id="banner" class="banner" hidden></div>
+<div id="busy" class="busy" hidden>TfL is busy, trying again in a moment…</div>
 <main>
   <section id="panel" aria-live="polite"><p class="note">Loading…</p></section>
   <div id="map" role="region" aria-label="Map"></div>
@@ -146,19 +148,45 @@ const S = { tab: store.get('nsl_tab','tube'), railMode: store.get('nsl_rail','ov
 let refreshTimer = null, tickTimer = null;
 
 /* ---------- API ---------- */
-const cache = new Map();
+const cache = new Map(), inflight = new Map();
+// at most 3 requests to TfL at a time, so the app never floods it
+let active = 0; const waiting = [];
+const take = () => active < 3 ? (active++, Promise.resolve()) : new Promise(r => waiting.push(r)).then(() => { active++; });
+const give = () => { active--; waiting.shift()?.(); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let busyNote = 0;
+function showBusy(on) {
+  const b = $('#busy'); if (!b) return;
+  if (on) { busyNote++; b.hidden = false; } else if (--busyNote <= 0) { busyNote = 0; b.hidden = true; }
+}
+async function fetchTfl(path) {
+  const url = API + path + (S.key ? (path.includes('?') ? '&' : '?') + 'app_key=' + encodeURIComponent(S.key) : '');
+  for (let attempt = 0; ; attempt++) {
+    await take();
+    let r;
+    try { r = await fetch(url); }
+    catch (e) { give(); return { offline: true }; }
+    give();
+    if (r.status === 429 && attempt < 4) {
+      // TfL is busy: wait and try again by itself
+      const wait = (+r.headers.get('retry-after') || 0) * 1000 || 1500 * 2 ** attempt;
+      showBusy(true); await sleep(Math.min(wait, 15000)); showBusy(false);
+      continue;
+    }
+    if (r.status === 429) throw new Error('TfL\'s live data is very busy right now, so it turned this request away. It will try again on the next refresh. If this keeps happening, add a free TfL key with the API key button.');
+    if (!r.ok) throw new Error('TfL answered ' + r.status + ' for this request. Try again in a moment.');
+    return { v: await r.json() };
+  }
+}
 async function api(path, ttl = 0) {
   if (ttl && cache.has(path)) { const c = cache.get(path); if (Date.now() - c.t < ttl) return c.v; }
   let v;
   if (S.demo) v = Demo.api(path);
   else {
-    const url = API + path + (S.key ? (path.includes('?') ? '&' : '?') + 'app_key=' + encodeURIComponent(S.key) : '');
-    let r;
-    try { r = await fetch(url); }
-    catch (e) { goDemo(); return api(path, ttl); }
-    if (r.status === 429) throw new Error('TfL is rate limiting requests. Wait a minute, or add a free API key.');
-    if (!r.ok) throw new Error('TfL answered ' + r.status + ' for this request.');
-    v = await r.json();
+    if (!inflight.has(path)) inflight.set(path, fetchTfl(path).finally(() => inflight.delete(path)));
+    const res = await inflight.get(path);
+    if (res.offline) { goDemo(); return api(path, ttl); }
+    v = res.v;
   }
   if (ttl) cache.set(path, { t: Date.now(), v });
   return v;
@@ -218,14 +246,29 @@ setTimeout(() => map.invalidateSize(), 200);
 addEventListener('resize', () => map.invalidateSize());
 
 /* route geometry + stop order for both directions */
+const routeMem = {};
 async function routeInfo(lineId) {
+  if (routeMem[lineId]) return routeMem[lineId];
+  if (!S.demo) try {
+    const saved = JSON.parse(localStorage.getItem('nsl_route_' + lineId) || 'null');
+    if (saved && Date.now() - saved.t < 7 * 864e5) return routeMem[lineId] = saved.info;
+  } catch {}
+  const info = await loadRouteInfo(lineId);
+  if (info.lines.length) {
+    routeMem[lineId] = info;
+    if (!S.demo) try { localStorage.setItem('nsl_route_' + lineId, JSON.stringify({ t: Date.now(), info })); } catch {}
+  }
+  return info;
+}
+const r5 = n => Math.round(n * 1e5) / 1e5;
+async function loadRouteInfo(lineId) {
   const dirs = ['outbound', 'inbound'], out = { lines: [], pos: {}, prev: { inbound: {}, outbound: {} }, names: {} };
   const res = await Promise.all(dirs.map(d => api(`/Line/${encodeURIComponent(lineId)}/Route/Sequence/${d}`, 36e5).catch(() => null)));
   res.forEach((r, i) => {
     if (!r) return;
     const d = dirs[i];
     for (const ls of r.lineStrings || []) {
-      try { for (const seg of JSON.parse(ls)) out.lines.push(seg.map(([lon, lat]) => [lat, lon])); } catch {}
+      try { for (const seg of JSON.parse(ls)) out.lines.push(seg.map(([lon, lat]) => [r5(lat), r5(lon)])); } catch {}
     }
     for (const seq of r.stopPointSequences || []) {
       const sp = seq.stopPoint || [];
@@ -396,10 +439,18 @@ async function linesView() {
   }).join('');
   P().querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const l = lines.find(x => x.id === b.dataset.l); stationsView(l); });
   // light network sketch on the map
-  if (isTube) for (const l of lines) routeInfo(l.id).then(info => {
-    if (S.line || S.stop || S.tab !== 'tube') return;
-    for (const seg of info.lines) L.polyline(seg, { color: colorOf(l.id), weight: 3, opacity: .7 }).addTo(layers.route);
-  }).catch(() => {});
+  // drawn one line at a time, and saved on the phone, so it never crowds out what you tap
+  if (isTube) (async () => {
+    for (const l of lines) {
+      const stillHere = () => !S.line && !S.stop && S.tab === 'tube' && $('#lines');
+      if (!stillHere()) return;
+      const saved = !!routeMem[l.id];
+      const info = await routeInfo(l.id).catch(() => null);
+      if (!stillHere()) return;
+      if (info) for (const seg of info.lines) L.polyline(seg, { color: colorOf(l.id), weight: 3, opacity: .7 }).addTo(layers.route);
+      if (!saved) await sleep(250);
+    }
+  })();
 }
 
 /* type a station: search across every line of this tab's modes */
