@@ -88,6 +88,23 @@ dialog{border:0;border-radius:10px;padding:20px;max-width:440px;background:var(-
 dialog::backdrop{background:#0006}
 dialog input{width:100%;font-size:16px;padding:10px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);margin:8px 0}
 .leaflet-container{font:inherit}
+.seg{margin:10px 0 4px}
+.fl select{font-size:16px;padding:10px;min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink)}
+.dg{list-style:none;margin:8px 0 0;padding:0}
+.dg li button{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:46px;border:0;background:none;text-align:start;padding:0 4px}
+.dg li button:hover{background:var(--soft)}
+.dg .rail{position:relative;align-self:stretch;display:grid;place-items:center}
+.dg .rail::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:8px;margin-left:-4px;background:var(--c)}
+.dg li.first .rail::before{top:50%}
+.dg li.last .rail::before{bottom:50%}
+.dg .rail i{position:relative;width:18px;height:18px;border-radius:50%;background:var(--bg);border:4px solid var(--c)}
+.dg li.first .rail i,.dg li.last .rail i{width:22px;height:22px}
+.dg .nm{font-size:15px}
+.dg li.first .nm,.dg li.last .nm{font-weight:700}
+.dg .lt{display:inline-block;background:#E1251B;color:#fff;border-radius:11px;min-width:22px;height:22px;line-height:22px;text-align:center;font-size:11px;font-weight:800;margin-inline-end:6px;padding:0 4px}
+.dg .vs{display:flex;flex-direction:column;gap:3px;align-items:flex-end}
+.dg .vv{background:var(--board);color:#fff;border-radius:10px;padding:2px 8px;font-size:12px;font-weight:700;white-space:nowrap}
+.dg .vv.due{background:var(--red)}
 .closest{background:var(--soft);border-inline-start:8px solid #1a73e8;border-radius:6px;padding:12px 14px;margin:6px 0 14px}
 .closest>small{color:var(--mut);font-size:13px;font-weight:600}
 .closest .cl{display:flex;gap:10px;align-items:center;width:100%;text-align:start;border:0;background:none;padding:6px 0;min-height:44px}
@@ -112,7 +129,7 @@ dialog input{width:100%;font-size:16px;padding:10px;border:2px solid var(--ink);
 .steps .t{font-weight:700;font-variant-numeric:tabular-nums}
 .steps .n{border-radius:3px;background:var(--c)}
 .steps small{display:block;color:var(--mut);font-size:13px}
-@media(max-width:760px){nav button{padding:10px 2px;font-size:15px}}
+@media(max-width:760px){nav{gap:2px}nav button{flex:1 1 auto;padding:10px 6px;font-size:14px}}
 .mapbtns{display:flex;flex-direction:column;gap:6px}
 .mapbtns button{background:#fff;color:#111;border:0;border-radius:6px;min-height:44px;padding:0 14px;font-weight:700;box-shadow:0 1px 5px #0005}
 body.mapfull main{grid-template-columns:minmax(0,1fr)}
@@ -161,7 +178,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '8 (20 Dec)';
+const APP_VERSION = '9 (20 Dec)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -273,13 +290,22 @@ const setFull = on => {
   setTimeout(() => map.invalidateSize(), 60);
 };
 $('#fullBtn').onclick = () => setFull(!document.body.classList.contains('mapfull'));
+let meMarker = null, watchId = null;
+function placeMe(ll) {
+  S.me = ll;
+  if (!meMarker) meMarker = L.marker(ll, { icon: L.divIcon({ html: '<div class="me"></div>', className: '', iconSize: [16, 16] }), zIndexOffset: 1000, keyboard: false }).bindTooltip('You are here').addTo(layers.me);
+  else meMarker.setLatLng(ll);
+}
+function startWatch() {
+  if (watchId != null || !navigator.geolocation) return;
+  watchId = navigator.geolocation.watchPosition(p => placeMe(L.latLng(p.coords.latitude, p.coords.longitude)), () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
+}
 function locate() {
   return new Promise((res, rej) => {
     if (!navigator.geolocation) return rej(new Error('Location isn\'t available on this device.'));
     navigator.geolocation.getCurrentPosition(p => {
       const ll = L.latLng(p.coords.latitude, p.coords.longitude);
-      S.me = ll; layers.me.clearLayers();
-      L.marker(ll, { icon: L.divIcon({ html: '<div class="me"></div>', className: '', iconSize: [16, 16] }), zIndexOffset: 1000 }).bindTooltip('You are here').addTo(layers.me);
+      placeMe(ll); startWatch();
       res(ll);
     }, () => rej(new Error('Your phone didn\'t share your location. Allow location for this app (or for your browser) in your phone\'s settings, then try again.')),
     { timeout: 10000, enableHighAccuracy: true, maximumAge: 30000 });
@@ -303,22 +329,23 @@ addEventListener('resize', () => map.invalidateSize());
 
 /* route geometry + stop order for both directions */
 const routeMem = {};
+try { Object.keys(localStorage).filter(k => k.startsWith('nsl_route_')).forEach(k => localStorage.removeItem(k)); } catch {}
 async function routeInfo(lineId) {
   if (routeMem[lineId]) return routeMem[lineId];
   if (!S.demo) try {
-    const saved = JSON.parse(localStorage.getItem('nsl_route_' + lineId) || 'null');
+    const saved = JSON.parse(localStorage.getItem('nsl_route2_' + lineId) || 'null');
     if (saved && Date.now() - saved.t < 7 * 864e5) return routeMem[lineId] = saved.info;
   } catch {}
   const info = await loadRouteInfo(lineId);
   if (info.lines.length) {
     routeMem[lineId] = info;
-    if (!S.demo) try { localStorage.setItem('nsl_route_' + lineId, JSON.stringify({ t: Date.now(), info })); } catch {}
+    if (!S.demo) try { localStorage.setItem('nsl_route2_' + lineId, JSON.stringify({ t: Date.now(), info })); } catch {}
   }
   return info;
 }
 const r5 = n => Math.round(n * 1e5) / 1e5;
 async function loadRouteInfo(lineId) {
-  const dirs = ['outbound', 'inbound'], out = { lines: [], pos: {}, prev: { inbound: {}, outbound: {} }, names: {} };
+  const dirs = ['outbound', 'inbound'], out = { lines: [], pos: {}, prev: { inbound: {}, outbound: {} }, names: {}, letters: {}, routes: [] };
   const res = await Promise.all(dirs.map(d => api(`/Line/${encodeURIComponent(lineId)}/Route/Sequence/${d}`, 36e5).catch(() => null)));
   res.forEach((r, i) => {
     if (!r) return;
@@ -332,9 +359,13 @@ async function loadRouteInfo(lineId) {
       sp.forEach((p, j) => {
         out.pos[p.id] = [p.lat, p.lon];
         out.names[p.id] = p.name;
+        if (p.stopLetter && !/^->/.test(p.stopLetter)) out.letters[p.id] = p.stopLetter;
         if (j > 0) out.prev[dir][p.id] = sp[j - 1].id;
       });
     }
+    const ordered = (r.orderedLineRoutes || []).filter(o => !o.serviceType || o.serviceType === 'Regular');
+    for (const o of ordered) out.routes.push({ name: String(o.name).replace(/&harr;/g, '↔').replace(/\s+/g, ' '), ids: o.naptanIds, dir: d });
+    if (!ordered.length) for (const seq of r.stopPointSequences || []) out.routes.push({ name: '', ids: (seq.stopPoint || []).map(x => x.id), dir: seq.direction || d });
   });
   return out;
 }
@@ -365,6 +396,7 @@ async function drawVehicles() {
   let arr;
   try { arr = await api(`/Line/${encodeURIComponent(line.id)}/Arrivals`); } catch { return; }
   if (S.line !== line) return;
+  S.lineArr = arr; line.dgRender?.();
   layers.veh.clearLayers();
   const best = {};
   for (const a of arr) {
@@ -466,7 +498,7 @@ function bindCrumb(items) { P().querySelectorAll('[data-c]').forEach(b => b.oncl
 function go(tab) {
   S.tab = tab; store.set('nsl_tab', tab);
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
-  S.line = null; S.stop = null; stopTimers(); clearMap(); layers.me.clearLayers();
+  S.line = null; S.stop = null; stopTimers(); clearMap();
   if (tab === 'bus') busHome(); else if (tab === 'plan') planView(); else linesView();
 }
 
@@ -479,7 +511,7 @@ async function linesView() {
   P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2>
     <form class="search" id="stForm"><input id="sq" placeholder="Type a station, e.g. ${isTube ? 'Wanstead' : 'Stratford'}" aria-label="Type a station" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button></form>
     <ul class="list" id="stRes"></ul>
-    <h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div><p class="note">App version ${APP_VERSION}</p>`;
+    <p class="note">The map shows every Underground station: tap one for its trains. Use Full map to see it bigger.</p><h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div><p class="note">App version ${APP_VERSION}</p>`;
   P().querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.railMode = b.dataset.m; store.set('nsl_rail', S.railMode); linesView(); });
   let deb;
   $('#sq').oninput = e => { clearTimeout(deb); const q = e.target.value.trim(); if (q.length < 2) { $('#stRes').innerHTML = ''; return; } deb = setTimeout(() => stationSearch(q), 350); };
@@ -497,13 +529,22 @@ async function linesView() {
   // light network sketch on the map
   // drawn one line at a time, and saved on the phone, so it never crowds out what you tap
   if (isTube) (async () => {
+    const shown = new Set();
     for (const l of lines) {
       const stillHere = () => !S.line && !S.stop && S.tab === 'tube' && $('#lines');
       if (!stillHere()) return;
       const saved = !!routeMem[l.id];
       const info = await routeInfo(l.id).catch(() => null);
       if (!stillHere()) return;
-      if (info) for (const seg of info.lines) L.polyline(seg, { color: colorOf(l.id), weight: 3, opacity: .7 }).addTo(layers.route);
+      if (info) {
+        for (const seg of info.lines) L.polyline(seg, { color: colorOf(l.id), weight: 4, opacity: .85 }).addTo(layers.route);
+        for (const [id, ll] of Object.entries(info.pos)) {
+          if (shown.has(id)) continue; shown.add(id);
+          L.circleMarker(ll, { radius: 4, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1 })
+            .bindTooltip(esc(cleanName(info.names[id])), { direction: 'top' })
+            .on('click', () => openStation({ id, name: info.names[id], lat: ll[0], lon: ll[1] })).addTo(layers.stops);
+        }
+      }
       if (!saved) await sleep(250);
     }
   })();
@@ -550,8 +591,10 @@ async function stationsView(line) {
   const st = S.line.status;
   P().innerHTML = crumb(back) + `<h2>${esc(line.name)}</h2>` +
     (st ? `<div class="status" style="--c:${colorOf(line.id)}"><b>${esc(st.statusSeverityDescription)}</b>${st.reason ? '<br>' + esc(st.reason) : ''}</div>` : '') +
-    `<p class="note" id="vehCount"></p><div class="search"><input id="q" placeholder="Filter stations" aria-label="Filter stations" autocomplete="off"></div><ul class="list" id="stations"><li class="note">Loading stations…</li></ul>`;
-  bindCrumb(back);
+    `<p class="note" id="vehCount"></p>${viewSwitch(store.get('nsl_view', 'dg'))}
+    <div id="diagram"${store.get('nsl_view', 'dg') === 'dg' ? '' : ' hidden'}><p class="note">Drawing the line…</p></div>
+    <div id="azwrap"${store.get('nsl_view', 'dg') === 'az' ? '' : ' hidden'}><div class="search"><input id="q" placeholder="Filter stations" aria-label="Filter stations" autocomplete="off"></div><ul class="list" id="stations"><li class="note">Loading stations…</li></ul></div>`;
+  bindCrumb(back); bindSwitch();
   let sp;
   try { sp = await api(`/Line/${encodeURIComponent(line.id)}/StopPoints`, 36e5); }
   catch (e) { $('#stations').innerHTML = `<li>${failHtml(e)}</li>`; return; }
@@ -565,7 +608,11 @@ async function stationsView(line) {
   };
   draw('');
   $('#q').oninput = e => draw(e.target.value);
-  S.line.info = await drawLine(line.id, s => arrivalsView(s));
+  const lineNow = S.line;
+  lineNow.info = await drawLine(line.id, s => arrivalsView(s));
+  if (S.line !== lineNow || !$('#diagram')) return;
+  const stopFor = id => S.stops.find(s => s.id === id) || { id, label: cleanName(lineNow.info.names[id]), lat: lineNow.info.pos[id][0], lon: lineNow.info.pos[id][1] };
+  mountDiagram($('#diagram'), lineNow, false, id => arrivalsView(stopFor(id)));
   drawVehicles();
   refreshTimer = setInterval(() => !document.hidden && drawVehicles(), 30000);
 }
@@ -772,8 +819,13 @@ async function busRoute(route, code) {
   const hits = code ? list.filter(s => s.letter.toUpperCase() === code) : [];
   if (hits.length === 1) { drawVehicles(); return arrivalsView(hits[0]); }
   const msg = !code ? '' : hits.length ? `Stop ${esc(code)} appears ${hits.length} times on route ${esc(route.toUpperCase())}. Pick the one you're at:` : `Route ${esc(route.toUpperCase())} has no stop ${esc(code)}. Here are all its stops:`;
-  P().innerHTML = crumb(back) + `<h2>${esc(S.busTitle)}</h2><p class="note" id="vehCount">Finding buses…</p>${msg ? `<p class="status" style="--c:#E1251B">${msg}</p>` : ''}<div class="search"><input id="q" placeholder="Filter by stop name or letter" aria-label="Filter stops" autocomplete="off" value="${hits.length ? esc(code) : ''}"></div><ul class="list" id="stops"></ul>`;
-  bindCrumb(back);
+  const v0 = msg ? 'az' : store.get('nsl_view', 'dg');
+  P().innerHTML = crumb(back) + `<h2>${esc(S.busTitle)}</h2><p class="note" id="vehCount">Finding buses…</p>${msg ? `<p class="status" style="--c:#E1251B">${msg}</p>` : ''}${viewSwitch(v0)}
+    <div id="diagram"${v0 === 'dg' ? '' : ' hidden'}></div>
+    <div id="azwrap"${v0 === 'az' ? '' : ' hidden'}><div class="search"><input id="q" placeholder="Filter by stop name or letter" aria-label="Filter stops" autocomplete="off" value="${hits.length ? esc(code) : ''}"></div><ul class="list" id="stops"></ul></div>`;
+  bindCrumb(back); bindSwitch();
+  const stopFor = id => list.find(s => s.id === id) || { id, label: cleanName(line.info.names[id]), letter: line.info.letters?.[id] || '', lat: line.info.pos[id][0], lon: line.info.pos[id][1] };
+  mountDiagram($('#diagram'), line, true, id => arrivalsView(stopFor(id)));
   const draw = q => {
     const Q = q.trim().toUpperCase();
     const exact = Q ? list.filter(s => s.letter.toUpperCase() === Q) : [];
@@ -784,6 +836,82 @@ async function busRoute(route, code) {
   draw($('#q').value); $('#q').oninput = e => draw(e.target.value);
   drawVehicles();
   refreshTimer = setInterval(() => !document.hidden && drawVehicles(), 30000);
+}
+
+/* ---------- line diagram: every stop in order, with the live trains or buses ---------- */
+function routeChoices(info) {
+  const seen = new Set(), out = [];
+  for (const r of info.routes || []) {
+    const ids = r.ids.filter(id => info.pos[id]);
+    if (ids.length < 2) continue;
+    const via = (r.name.match(/via (.+)$/) || [])[1];
+    const label = cleanName(info.names[ids[0]] || '') + ' → ' + cleanName(info.names[ids[ids.length - 1]] || '') + (via ? ' (via ' + via.trim() + ')' : '');
+    if (seen.has(label)) continue;
+    seen.add(label);
+    out.push({ label, ids, dir: r.dir });
+  }
+  return out;
+}
+
+function mountDiagram(box, line, isBus, onStop) {
+  const info = line.info;
+  const ch = info ? routeChoices(info) : [];
+  if (!ch.length) { box.innerHTML = '<p class="note">No route diagram for this line. Use the A–Z list instead.</p>'; return; }
+  const color = isBus ? '#E1251B' : colorOf(line.id);
+  let k = Math.min(line.dgK || 0, ch.length - 1);
+  const render = () => {
+    if (!box.isConnected) return;
+    const r = ch[k]; line.dgK = k;
+    // each vehicle's next stop on this route
+    const best = {};
+    for (const a of S.lineArr || []) {
+      const key = (a.vehicleId || a.id) + '|' + (a.destinationName || '');
+      if (!best[key] || a.timeToStation < best[key].timeToStation) best[key] = a;
+    }
+    const idx = Object.fromEntries(r.ids.map((id, i) => [id, i]));
+    const veh = {};
+    for (const a of Object.values(best)) {
+      const i = idx[a.naptanId];
+      if (i == null) continue;
+      if (a.direction && r.dir && a.direction !== r.dir) continue;
+      const di = a.destinationNaptanId != null ? idx[a.destinationNaptanId] : null;
+      if (di != null && di < i) continue; // heading the other way
+      (veh[a.naptanId] ||= []).push(a);
+    }
+    const scrollY = $('#panel').scrollTop;
+    box.innerHTML = (ch.length > 1
+      ? `<label class="fl">Direction / branch<select id="dgk">${ch.map((c, i) => `<option value="${i}"${i === k ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>`
+      : `<p class="note"><b>${esc(ch[0].label)}</b></p>`) +
+      `<p class="note">${isBus ? 'Buses' : 'Trains'} are shown at the stop they reach next, with how long until they get there.</p>
+      <ol class="dg" style="--c:${color}">` + r.ids.map((id, i) => {
+        const v = (veh[id] || []).sort((a, b) => a.timeToStation - b.timeToStation);
+        const letter = info.letters?.[id];
+        return `<li class="${i === 0 ? 'first' : ''}${i === r.ids.length - 1 ? ' last' : ''}"><button data-id="${esc(id)}">
+          <span class="rail"><i></i></span>
+          <span class="nm">${letter ? `<span class="lt">${esc(letter)}</span>` : ''}${esc(cleanName(info.names[id]))}</span>
+          ${v.length ? `<span class="vs">${v.slice(0, 2).map(a => `<span class="vv${secsLeft(a) < 45 ? ' due' : ''}">${isBus ? esc(a.lineName) : 'Train'} · ${esc(fmtMins(a))}</span>`).join('')}</span>` : '<span></span>'}
+        </button></li>`;
+      }).join('') + '</ol>';
+    $('#panel').scrollTop = scrollY;
+    const sel = box.querySelector('#dgk');
+    if (sel) sel.onchange = () => { k = +sel.value; render(); };
+    box.querySelectorAll('.dg [data-id]').forEach(b => b.onclick = () => onStop(b.dataset.id));
+  };
+  line.dgRender = render;
+  render();
+}
+
+// "Line diagram" / "A–Z" switch above a line's stops
+function viewSwitch(start) {
+  return `<div class="chips seg" id="seg"><button type="button" data-v="dg" aria-pressed="${start === 'dg'}">Line diagram</button><button type="button" data-v="az" aria-pressed="${start === 'az'}">A–Z list</button></div>`;
+}
+function bindSwitch() {
+  const set = v => {
+    store.set('nsl_view', v);
+    $('#seg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+    $('#diagram').hidden = v !== 'dg'; $('#azwrap').hidden = v !== 'az';
+  };
+  $('#seg').querySelectorAll('button').forEach(b => b.onclick = () => set(b.dataset.v));
 }
 
 /* ---------- journey planner ---------- */
@@ -964,6 +1092,8 @@ const Demo = (() => {
 })();
 
 go(S.tab);
+// if location is already allowed, show where you are straight away
+try { navigator.permissions?.query({ name: 'geolocation' }).then(st => { if (st.state === 'granted') startWatch(); }).catch(() => {}); } catch {}
 // keep the installed app up to date: check on open and whenever it comes back on screen,
 // and reload once when a new version has been installed
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
