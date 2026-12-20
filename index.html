@@ -117,6 +117,7 @@ body.mapfull #panel{display:none}
     <h2 style="font-size:22px">TfL API key</h2>
     <p class="note">Optional. The app works without one, but a free key from the TfL API portal lifts the rate limit. It is kept only in this browser.</p>
     <input id="keyIn" autocomplete="off" placeholder="app_key">
+    <p class="note" id="ver"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn alt" value="cancel">Cancel</button><button class="btn" value="ok">Save</button></div>
   </form>
 </dialog>
@@ -124,6 +125,7 @@ body.mapfull #panel{display:none}
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
+const APP_VERSION = '5 (20 Dec)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -423,7 +425,7 @@ async function linesView() {
   P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2>
     <form class="search" id="stForm"><input id="sq" placeholder="Type a station, e.g. ${isTube ? 'Wanstead' : 'Stratford'}" aria-label="Type a station" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button></form>
     <ul class="list" id="stRes"></ul>
-    <h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div>`;
+    <h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div><p class="note">App version ${APP_VERSION}</p>`;
   P().querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.railMode = b.dataset.m; store.set('nsl_rail', S.railMode); linesView(); });
   let deb;
   $('#sq').oninput = e => { clearTimeout(deb); const q = e.target.value.trim(); if (q.length < 2) { $('#stRes').innerHTML = ''; return; } deb = setTimeout(() => stationSearch(q), 350); };
@@ -556,7 +558,8 @@ function busHome() {
     <form class="search" id="busForm"><input id="bq" placeholder="e.g. Trafalgar Square" aria-label="Place or stop name" autocomplete="off" value="${esc(store.get('nsl_bq', ''))}"><button class="btn alt">Search</button></form>
     <div class="chips"><button id="near">Stops near me</button><button id="here">Stops at map centre</button></div>
     <p class="note">Type a route like 73 or N29 to see its buses on the map, or a place like Trafalgar Square to find stops. You can also tap the map to find stops there.</p>
-    <h3>Popular routes</h3><div class="chips" id="pop">${['73','38','25','148','12','N29','24','159'].map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>`;
+    <h3>Popular routes</h3><div class="chips" id="pop">${['73','38','25','148','12','N29','24','159'].map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
+    <p class="note">App version ${APP_VERSION}</p>`;
   $('#codeForm').onsubmit = e => { e.preventDefault(); const r = $('#br').value.trim(), c = $('#bc').value.trim(); store.set('nsl_br', r); store.set('nsl_bc', c); busGo(r, c); };
   $('#busForm').onsubmit = e => { e.preventDefault(); const q = $('#bq').value.trim(); if (!q) return; store.set('nsl_bq', q); busSearch(q); };
   $('#pop').querySelectorAll('[data-r]').forEach(b => b.onclick = () => busRoute(b.dataset.r));
@@ -682,7 +685,7 @@ async function busRoute(route, code) {
 }
 
 /* ---------- API key dialog ---------- */
-$('#keyBtn').onclick = () => { $('#keyIn').value = S.key; $('#keyDlg').showModal(); };
+$('#keyBtn').onclick = () => { $('#keyIn').value = S.key; $('#ver').textContent = 'App version ' + APP_VERSION; $('#keyDlg').showModal(); };
 $('#keyDlg').addEventListener('close', () => { if ($('#keyDlg').returnValue === 'ok') { S.key = $('#keyIn').value.trim(); store.set('nsl_key', S.key); cache.clear(); } });
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
 
@@ -743,7 +746,17 @@ const Demo = (() => {
 })();
 
 go(S.tab);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// keep the installed app up to date: check on open and whenever it comes back on screen,
+// and reload once when a new version has been installed
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
 }
 </script>
 </body>
