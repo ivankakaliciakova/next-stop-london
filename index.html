@@ -15,7 +15,7 @@
 <meta name="claude:search" content="A live London transport app showing bus, Underground, Overground, Elizabeth line, DLR and tram arrivals on a map. Pick the Underground tab, choose a line and then a station to see trains due by platform, or search a bus route or stop to see buses on the map and their arrival times. Similar to a bus tracker or departure board app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="lib/leaflet.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#666,#a0a0a0);--line:light-dark(#e2e2e2,#2a2a2a);--soft:light-dark(#f4f4f4,#1a1a1a);--red:#e4002b;--board:#0b0b0b}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -121,11 +121,21 @@ body.mapfull #panel{display:none}
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn alt" value="cancel">Cancel</button><button class="btn" value="ok">Save</button></div>
   </form>
 </dialog>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// if anything goes wrong, say so on screen instead of showing a blank app
+addEventListener('error', e => {
+  const p = document.getElementById('panel'); if (!p || p.dataset.failed) return;
+  if (e.target && e.target !== window && e.target.tagName) { if (!/lib\//.test(e.target.src || e.target.href || '')) return; p.dataset.failed = 1; p.innerHTML = '<h2>Something didn\'t load</h2><p class="note">Part of the app (' + String(e.target.src || e.target.href).split('/').pop() + ') couldn\'t download. Check your connection, then close and reopen the app.</p>'; return; }
+  if (!e.message) return;
+  p.dataset.failed = 1;
+  p.innerHTML = '<h2>Something went wrong</h2><p class="note">The app hit an error: ' + String(e.message).replace(/[<>&]/g, '') + '. Close and reopen the app; if it keeps happening, send this message to whoever looks after the app.</p>';
+}, true);
+</script>
+<script src="lib/leaflet.js"></script>
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '6 (20 Dec)';
+const APP_VERSION = '7 (20 Dec)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -193,6 +203,8 @@ async function api(path, ttl = 0) {
   if (ttl) cache.set(path, { t: Date.now(), v });
   return v;
 }
+const failHtml = e => `<p class="note">${esc(e.message || e)}</p><div class="chips"><button class="retry" type="button">Try again</button>${/busy|rate|429/i.test(e.message || '') ? '<button class="keyLink" type="button">Add a TfL key</button>' : ''}</div>`;
+document.addEventListener('click', e => { if (e.target.closest('.retry')) { cache.clear(); go(S.tab); } });
 function goDemo() {
   if (S.demo) return;
   S.demo = true;
@@ -370,7 +382,7 @@ function renderBoard() {
   const el = $('#board'); if (!el) return;
   const color = S.line ? colorOf(S.line.id) : S.stop?.lineIds?.length ? colorOf(S.stop.lineIds[0]) : '#E1251B';
   const only = S.tab === 'bus' && S.busOnly ? `<p class="note">Showing route ${esc(S.busOnly.toUpperCase())} only · <button class="link" id="allR">Show all routes</button></p>` : '';
-  if (S.err) { el.innerHTML = `<p class="note">${esc(S.err)}</p>`; return; }
+  if (S.err) { el.innerHTML = failHtml(S.err); return; }
   if (!S.updated) { el.innerHTML = '<p class="note">Fetching arrivals…</p>'; return; }
   const a = S.arrivals;
   let html;
@@ -433,7 +445,7 @@ async function linesView() {
   map.setView([51.5074, -0.1278], 11);
   let lines;
   try { lines = await api(`/Line/Mode/${modes}/Status`, 60000); }
-  catch (e) { $('#lines').innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
+  catch (e) { if ($('#lines')) $('#lines').innerHTML = failHtml(e); return; }
   if (S.line || S.stop || S.tab === 'bus' || !$('#lines')) return;
   $('#lines').innerHTML = lines.map(l => {
     const st = l.lineStatuses?.[0]; const good = !st || st.statusSeverity === 10;
@@ -500,7 +512,7 @@ async function stationsView(line) {
   bindCrumb(back);
   let sp;
   try { sp = await api(`/Line/${encodeURIComponent(line.id)}/StopPoints`, 36e5); }
-  catch (e) { $('#stations').innerHTML = `<li class="note">${esc(e.message)}</li>`; return; }
+  catch (e) { $('#stations').innerHTML = `<li>${failHtml(e)}</li>`; return; }
   if (S.line?.id !== line.id) return;
   S.stops = sp.map(s => ({ id: s.naptanId || s.id, label: cleanName(s.commonName), lat: s.lat, lon: s.lon })).sort((a, b) => a.label.localeCompare(b.label));
   const c = colorOf(line.id);
