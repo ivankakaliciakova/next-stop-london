@@ -54,6 +54,7 @@ h3{font-size:15px;margin:18px 0 8px;color:var(--mut);font-weight:600}
 .two label{font-size:13px;font-weight:600;color:var(--mut);display:grid;gap:4px}
 .two input{font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink);font-weight:700;text-transform:uppercase}
 .two .btn{grid-column:1/-1}
+.two input::placeholder{text-transform:none;font-weight:400}
 .link{border:0;background:none;padding:6px 0;color:var(--ink);text-decoration:underline;font-weight:600}
 .btn{border:0;background:var(--ink);color:var(--bg);border-radius:6px;padding:0 16px;min-height:44px;font-weight:700}
 .btn.alt{background:var(--soft);color:var(--ink)}
@@ -104,7 +105,6 @@ body.mapfull #panel{display:none}
     <button role="tab" id="tab-tube" data-tab="tube">Underground</button>
     <button role="tab" id="tab-rail" data-tab="rail">Trains</button>
   </nav>
-  <button id="keyBtn" title="Optional TfL API key">API key</button>
 </header>
 <div id="banner" class="banner" hidden></div>
 <div id="busy" class="busy" hidden>TfL is busy, trying again in a moment…</div>
@@ -115,7 +115,7 @@ body.mapfull #panel{display:none}
 <dialog id="keyDlg">
   <form method="dialog" id="keyForm">
     <h2 style="font-size:22px">TfL API key</h2>
-    <p class="note">Optional. The app works without one, but a free key from the TfL API portal lifts the rate limit. It is kept only in this browser.</p>
+    <p class="note">You don't need this. The app works without a key. Only add one if the app keeps saying TfL is very busy: a free key from TfL's API portal gives the app its own allowance. It is kept only on this phone.</p>
     <input id="keyIn" autocomplete="off" placeholder="app_key">
     <p class="note" id="ver"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn alt" value="cancel">Cancel</button><button class="btn" value="ok">Save</button></div>
@@ -125,7 +125,7 @@ body.mapfull #panel{display:none}
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '5 (20 Dec)';
+const APP_VERSION = '6 (20 Dec)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -175,7 +175,7 @@ async function fetchTfl(path) {
       showBusy(true); await sleep(Math.min(wait, 15000)); showBusy(false);
       continue;
     }
-    if (r.status === 429) throw new Error('TfL\'s live data is very busy right now, so it turned this request away. It will try again on the next refresh. If this keeps happening, add a free TfL key with the API key button.');
+    if (r.status === 429) throw new Error('TfL\'s live data is very busy right now, so it turned this request away. It will try again on the next refresh. If this keeps happening, add a free TfL key with the “TfL key” link at the bottom of the Buses or Underground screen.');
     if (!r.ok) throw new Error('TfL answered ' + r.status + ' for this request. Try again in a moment.');
     return { v: await r.json() };
   }
@@ -198,7 +198,7 @@ function goDemo() {
   S.demo = true;
   const b = $('#banner');
   b.hidden = false;
-  b.innerHTML = 'Can\'t reach the TfL live data service from here, so you\'re seeing made-up demo data. Open this page in a normal browser tab for live times. <button id="retry">Try live again</button>';
+  b.innerHTML = 'Can\'t reach the TfL live data service from here, so you\'re seeing made-up demo data. Check your internet connection. <button id="retry">Try live again</button>';
   $('#retry').onclick = () => { S.demo = false; b.hidden = true; cache.clear(); go(S.tab); };
 }
 
@@ -425,7 +425,7 @@ async function linesView() {
   P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2>
     <form class="search" id="stForm"><input id="sq" placeholder="Type a station, e.g. ${isTube ? 'Wanstead' : 'Stratford'}" aria-label="Type a station" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button></form>
     <ul class="list" id="stRes"></ul>
-    <h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div><p class="note">App version ${APP_VERSION}</p>`;
+    <h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div><p class="note">App version ${APP_VERSION} · <button class="link keyLink" type="button">TfL key (optional, not needed)</button></p>`;
   P().querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.railMode = b.dataset.m; store.set('nsl_rail', S.railMode); linesView(); });
   let deb;
   $('#sq').oninput = e => { clearTimeout(deb); const q = e.target.value.trim(); if (q.length < 2) { $('#stRes').innerHTML = ''; return; } deb = setTimeout(() => stationSearch(q), 350); };
@@ -559,7 +559,7 @@ function busHome() {
     <div class="chips"><button id="near">Stops near me</button><button id="here">Stops at map centre</button></div>
     <p class="note">Type a route like 73 or N29 to see its buses on the map, or a place like Trafalgar Square to find stops. You can also tap the map to find stops there.</p>
     <h3>Popular routes</h3><div class="chips" id="pop">${['73','38','25','148','12','N29','24','159'].map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
-    <p class="note">App version ${APP_VERSION}</p>`;
+    <p class="note">App version ${APP_VERSION} · <button class="link keyLink" type="button">TfL key (optional, not needed)</button></p>`;
   $('#codeForm').onsubmit = e => { e.preventDefault(); const r = $('#br').value.trim(), c = $('#bc').value.trim(); store.set('nsl_br', r); store.set('nsl_bc', c); busGo(r, c); };
   $('#busForm').onsubmit = e => { e.preventDefault(); const q = $('#bq').value.trim(); if (!q) return; store.set('nsl_bq', q); busSearch(q); };
   $('#pop').querySelectorAll('[data-r]').forEach(b => b.onclick = () => busRoute(b.dataset.r));
@@ -685,7 +685,8 @@ async function busRoute(route, code) {
 }
 
 /* ---------- API key dialog ---------- */
-$('#keyBtn').onclick = () => { $('#keyIn').value = S.key; $('#ver').textContent = 'App version ' + APP_VERSION; $('#keyDlg').showModal(); };
+const openKey = () => { $('#keyIn').value = S.key; $('#ver').textContent = 'App version ' + APP_VERSION; $('#keyDlg').showModal(); };
+document.addEventListener('click', e => { if (e.target.closest('.keyLink')) openKey(); });
 $('#keyDlg').addEventListener('close', () => { if ($('#keyDlg').returnValue === 'ok') { S.key = $('#keyIn').value.trim(); store.set('nsl_key', S.key); cache.clear(); } });
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
 

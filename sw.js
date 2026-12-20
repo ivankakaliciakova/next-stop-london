@@ -1,6 +1,6 @@
 // Keeps the app shell available offline; live arrivals always come from the network.
 // Bump CACHE with every release so phones pick up the new version.
-const CACHE = 'nsl-v5';
+const CACHE = 'nsl-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));
