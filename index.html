@@ -88,6 +88,31 @@ dialog{border:0;border-radius:10px;padding:20px;max-width:440px;background:var(-
 dialog::backdrop{background:#0006}
 dialog input{width:100%;font-size:16px;padding:10px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);margin:8px 0}
 .leaflet-container{font:inherit}
+.closest{background:var(--soft);border-inline-start:8px solid #1a73e8;border-radius:6px;padding:12px 14px;margin:6px 0 14px}
+.closest>small{color:var(--mut);font-size:13px;font-weight:600}
+.closest .cl{display:flex;gap:10px;align-items:center;width:100%;text-align:start;border:0;background:none;padding:6px 0;min-height:44px}
+.closest .big{font-size:26px;font-weight:800;font-stretch:112%;line-height:1.1;margin:2px 0 4px}
+.arrchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.arrchips span{background:var(--board);color:#fff;border-radius:4px;padding:3px 8px;font-size:14px;font-weight:700}
+.arrchips .wait{background:none;color:var(--mut);font-weight:400;padding:0}
+.closeTip{font-weight:700}
+.fl{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut);margin-top:8px}
+.fl input{font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink)}
+.jcard{display:block;width:100%;text-align:start;border:2px solid var(--line);background:var(--bg);border-radius:8px;padding:12px;margin-top:10px}
+.jcard[aria-pressed=true]{border-color:var(--ink)}
+.jtop{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.jdur{font-size:26px;font-weight:800;font-stretch:112%}
+.tag{background:var(--red);color:#fff;border-radius:4px;padding:2px 8px;font-size:13px;font-weight:700}
+.legs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px}
+.leg{background:var(--c);color:#fff;border-radius:4px;padding:2px 8px;font-size:14px;font-weight:700}
+.leg.walk{background:light-dark(#e6efff,#1d2a44);color:var(--ink)}
+.arr{color:var(--mut)}
+.steps{list-style:none;margin:6px 0 0;padding:0}
+.steps li{display:grid;grid-template-columns:44px 6px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.steps .t{font-weight:700;font-variant-numeric:tabular-nums}
+.steps .n{border-radius:3px;background:var(--c)}
+.steps small{display:block;color:var(--mut);font-size:13px}
+@media(max-width:760px){nav button{padding:10px 2px;font-size:15px}}
 .mapbtns{display:flex;flex-direction:column;gap:6px}
 .mapbtns button{background:#fff;color:#111;border:0;border-radius:6px;min-height:44px;padding:0 14px;font-weight:700;box-shadow:0 1px 5px #0005}
 body.mapfull main{grid-template-columns:minmax(0,1fr)}
@@ -104,6 +129,7 @@ body.mapfull #panel{display:none}
     <button role="tab" id="tab-bus" data-tab="bus">Buses</button>
     <button role="tab" id="tab-tube" data-tab="tube">Underground</button>
     <button role="tab" id="tab-rail" data-tab="rail">Trains</button>
+    <button role="tab" id="tab-plan" data-tab="plan">Journey</button>
   </nav>
 </header>
 <div id="banner" class="banner" hidden></div>
@@ -135,7 +161,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '7 (20 Dec)';
+const APP_VERSION = '8 (20 Dec)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -148,6 +174,8 @@ const COLORS = {
   'london-cable-car':'#DC241F'
 };
 const colorOf = id => COLORS[id] || '#E1251B';
+const inkOn = c => ['#FFD300', '#F3A9BB', '#95CDBA', '#A0A5A9', '#F1B41C'].includes(c) ? '#111' : '#fff';
+const lineName = l => ({ 'hammersmith-city': 'Hammersmith & City', 'waterloo-city': 'Waterloo & City', dlr: 'DLR', elizabeth: 'Elizabeth line', 'london-overground': 'Overground' })[l] || (l ? l[0].toUpperCase() + l.slice(1) : '');
 const RAIL_MODES = [
   { id:'overground', name:'Overground' }, { id:'elizabeth-line', name:'Elizabeth line' },
   { id:'dlr', name:'DLR' }, { id:'tram', name:'Tram' }
@@ -186,6 +214,7 @@ async function fetchTfl(path) {
       continue;
     }
     if (r.status === 429) throw new Error('TfL\'s live data is very busy right now, so it turned this request away. It will try again on the next refresh. If this keeps happening, add a free TfL key with the “TfL key” link at the bottom of the Buses or Underground screen.');
+    if (r.status === 300) return { v: await r.json() };
     if (!r.ok) throw new Error('TfL answered ' + r.status + ' for this request. Try again in a moment.');
     return { v: await r.json() };
   }
@@ -216,17 +245,17 @@ function goDemo() {
 
 /* ---------- map ---------- */
 const map = L.map('map', { zoomControl: true }).setView([51.5074, -0.1278], 12);
-const base = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-  maxZoom: 19, subdomains: 'abcd',
-  attribution: '&copy; OpenStreetMap contributors &copy; CARTO · Powered by TfL Open Data'
+// OpenStreetMap's own map: free, no key
+const base = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '&copy; OpenStreetMap contributors · Powered by TfL Open Data'
 }).addTo(map);
-// if the main map tiles won't load, switch to OpenStreetMap's own tiles
+// if those tiles won't load, switch to the Humanitarian OpenStreetMap style
 let tileFails = 0, tileOk = false;
 base.on('tileload', () => { tileOk = true; });
 base.on('tileerror', () => {
   if (tileOk || ++tileFails < 4) return;
   map.removeLayer(base);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors · Powered by TfL Open Data' }).addTo(map).bringToBack();
+  L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', { maxZoom: 19, subdomains: 'abc', attribution: '&copy; OpenStreetMap contributors · Powered by TfL Open Data' }).addTo(map).bringToBack();
   tileOk = true;
 });
 
@@ -244,15 +273,28 @@ const setFull = on => {
   setTimeout(() => map.invalidateSize(), 60);
 };
 $('#fullBtn').onclick = () => setFull(!document.body.classList.contains('mapfull'));
-$('#meBtn').onclick = () => {
-  if (!navigator.geolocation) return;
-  $('#meBtn').textContent = 'Finding you…';
-  navigator.geolocation.getCurrentPosition(p => {
-    const ll = L.latLng(p.coords.latitude, p.coords.longitude);
-    layers.me.clearLayers();
-    L.marker(ll, { icon: L.divIcon({ html: '<div class="me"></div>', className: '', iconSize: [16, 16] }) }).addTo(layers.me);
-    map.setView(ll, 16); $('#meBtn').textContent = 'My location';
-  }, () => { $('#meBtn').textContent = 'Location off'; setTimeout(() => $('#meBtn').textContent = 'My location', 3000); }, { timeout: 8000, enableHighAccuracy: true });
+function locate() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error('Location isn\'t available on this device.'));
+    navigator.geolocation.getCurrentPosition(p => {
+      const ll = L.latLng(p.coords.latitude, p.coords.longitude);
+      S.me = ll; layers.me.clearLayers();
+      L.marker(ll, { icon: L.divIcon({ html: '<div class="me"></div>', className: '', iconSize: [16, 16] }), zIndexOffset: 1000 }).bindTooltip('You are here').addTo(layers.me);
+      res(ll);
+    }, () => rej(new Error('Your phone didn\'t share your location. Allow location for this app (or for your browser) in your phone\'s settings, then try again.')),
+    { timeout: 10000, enableHighAccuracy: true, maximumAge: 30000 });
+  });
+}
+// "My location": nearest bus stops on Buses, nearest stations on Underground/Trains, start point on Journey
+$('#meBtn').onclick = async () => {
+  const b = $('#meBtn'); b.textContent = 'Finding you…';
+  try {
+    const ll = await locate();
+    b.textContent = 'My location';
+    if (S.tab === 'bus') nearStops(ll, true);
+    else if (S.tab === 'plan') { PJ.from = { label: 'My location', me: true }; if ($('#pf')) $('#pf').value = 'My location'; map.setView(ll, 16); }
+    else nearStations(ll);
+  } catch (e) { b.textContent = 'Location off'; setTimeout(() => b.textContent = 'My location', 3000); }
 };
 const layers = { route: L.layerGroup().addTo(map), stops: L.layerGroup().addTo(map), veh: L.layerGroup().addTo(map), me: L.layerGroup().addTo(map) };
 const clearMap = () => { layers.route.clearLayers(); layers.stops.clearLayers(); layers.veh.clearLayers(); };
@@ -425,7 +467,7 @@ function go(tab) {
   S.tab = tab; store.set('nsl_tab', tab);
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   S.line = null; S.stop = null; stopTimers(); clearMap(); layers.me.clearLayers();
-  if (tab === 'bus') busHome(); else linesView();
+  if (tab === 'bus') busHome(); else if (tab === 'plan') planView(); else linesView();
 }
 
 /* Underground + trains: choose line */
@@ -437,7 +479,7 @@ async function linesView() {
   P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2>
     <form class="search" id="stForm"><input id="sq" placeholder="Type a station, e.g. ${isTube ? 'Wanstead' : 'Stratford'}" aria-label="Type a station" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button></form>
     <ul class="list" id="stRes"></ul>
-    <h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div><p class="note">App version ${APP_VERSION} · <button class="link keyLink" type="button">TfL key (optional, not needed)</button></p>`;
+    <h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div><p class="note">App version ${APP_VERSION}</p>`;
   P().querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.railMode = b.dataset.m; store.set('nsl_rail', S.railMode); linesView(); });
   let deb;
   $('#sq').oninput = e => { clearTimeout(deb); const q = e.target.value.trim(); if (q.length < 2) { $('#stRes').innerHTML = ''; return; } deb = setTimeout(() => stationSearch(q), 350); };
@@ -542,8 +584,10 @@ function arrivalsView(stop, only) {
     : [{ t: tabName, fn: linesView }, { t: stop.label }];
   const lineNames = (stop.lineIds || []).map(l => l === 'hammersmith-city' ? 'Hammersmith & City' : l === 'waterloo-city' ? 'Waterloo & City' : l === 'dlr' ? 'DLR' : l === 'elizabeth' ? 'Elizabeth line' : l[0].toUpperCase() + l.slice(1)).join(' · ');
   const sub = S.tab === 'bus' ? (stop.letter ? `Stop ${esc(stop.letter)}` : '') + (stop.sms ? ` · code ${esc(stop.sms)}` : '') + (stop.towards ? ` · towards ${esc(stop.towards)}` : '') : esc(line ? line.name : lineNames);
-  P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="board"></div>`;
+  P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="board"></div>
+    <button class="btn alt" id="planFrom" style="margin-top:12px;width:100%">Plan a journey from here</button>`;
   bindCrumb(back);
+  $('#planFrom').onclick = () => { PJ.from = { label: stop.label, param: `${stop.lat},${stop.lon}` }; go('plan'); };
   if (stop.lat == null) { renderBoard(); loadArrivals(); startTimers(); return; }
   map.setView([stop.lat, stop.lon], Math.max(map.getZoom(), 15));
   layers.stops.eachLayer(m => m.setStyle && m.setStyle({ radius: 6, fillColor: '#fff' }));
@@ -571,18 +615,13 @@ function busHome() {
     <div class="chips"><button id="near">Stops near me</button><button id="here">Stops at map centre</button></div>
     <p class="note">Type a route like 73 or N29 to see its buses on the map, or a place like Trafalgar Square to find stops. You can also tap the map to find stops there.</p>
     <h3>Popular routes</h3><div class="chips" id="pop">${['73','38','25','148','12','N29','24','159'].map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
-    <p class="note">App version ${APP_VERSION} · <button class="link keyLink" type="button">TfL key (optional, not needed)</button></p>`;
+    <p class="note">App version ${APP_VERSION}</p>`;
   $('#codeForm').onsubmit = e => { e.preventDefault(); const r = $('#br').value.trim(), c = $('#bc').value.trim(); store.set('nsl_br', r); store.set('nsl_bc', c); busGo(r, c); };
   $('#busForm').onsubmit = e => { e.preventDefault(); const q = $('#bq').value.trim(); if (!q) return; store.set('nsl_bq', q); busSearch(q); };
   $('#pop').querySelectorAll('[data-r]').forEach(b => b.onclick = () => busRoute(b.dataset.r));
   $('#near').onclick = () => {
-    if (!navigator.geolocation) return nearStops(map.getCenter());
     $('#near').textContent = 'Finding you…';
-    navigator.geolocation.getCurrentPosition(p => {
-      const ll = L.latLng(p.coords.latitude, p.coords.longitude);
-      layers.me.clearLayers(); L.marker(ll, { icon: L.divIcon({ html: '<div class="me"></div>', className: '', iconSize: [16, 16] }) }).addTo(layers.me);
-      nearStops(ll);
-    }, () => { $('#near').textContent = 'Location unavailable – using map centre'; nearStops(map.getCenter()); }, { timeout: 8000 });
+    locate().then(ll => nearStops(ll, true), () => { $('#near').textContent = 'Location off – using map centre'; nearStops(map.getCenter()); });
   };
   $('#here').onclick = () => nearStops(map.getCenter());
 }
@@ -605,8 +644,15 @@ async function busSearch(q) {
   } catch (e) { listError(e.message); }
 }
 
-async function nearStops(ll) {
-  S.busTitle = 'Nearby stops'; listLoading(S.busTitle);
+const walkMins = m => Math.max(1, Math.round(m * 1.25 / 80)); // straight line → street distance, ~80 m a minute
+const meToStop = (ll, s, color, label) => {
+  L.polyline([ll, [s.lat, s.lon]], { color: '#1a73e8', weight: 4, dashArray: '2 8', opacity: .9 }).addTo(layers.route);
+  L.circleMarker([s.lat, s.lon], { radius: 13, color: '#1a73e8', weight: 4, fillColor: color, fillOpacity: 1 })
+    .bindTooltip(label, { permanent: true, direction: 'top', offset: [0, -12], className: 'closeTip' }).addTo(layers.route);
+};
+async function nearStops(ll, isMe) {
+  S.nearMe = isMe ? ll : null;
+  S.busTitle = isMe ? 'Bus stops near you' : 'Nearby stops'; listLoading(S.busTitle);
   try {
     const r = await api(`/StopPoint?lat=${ll.lat.toFixed(5)}&lon=${ll.lng.toFixed(5)}&stopTypes=NaptanPublicBusCoachTram&radius=450&modes=bus`);
     S.busList = dedupe((r.stopPoints || []).map(busStop));
@@ -628,9 +674,10 @@ function listError(m) { P().insertAdjacentHTML('beforeend', `<p class="note">${e
 
 function busListView() {
   S.line = null; S.stop = null; stopTimers(); clearMap();
+  if (S.busTitle !== 'Bus stops near you') S.nearMe = null;
   const back = [{ t: 'Buses', fn: busHome }, { t: S.busTitle }];
   const list = S.busList.slice().sort((a, b) => (a.dist ?? 0) - (b.dist ?? 0));
-  P().innerHTML = crumb(back) + `<h2>${esc(S.busTitle)}</h2><ul class="list">` + list.map(s => `<li><button data-s="${esc(s.id)}">${letterHtml(s.letter)}<span>${esc(s.label)}<span class="sub">${s.towards ? 'Towards ' + esc(s.towards) + ' · ' : ''}${esc(s.routes)}${s.dist ? ' · ' + Math.round(s.dist) + ' m' : ''}</span></span></button></li>`).join('') + '</ul>';
+  P().innerHTML = crumb(back) + `<h2>${esc(S.busTitle)}</h2><div class="closest" id="closest" hidden></div><ul class="list">` + (S.nearMe ? list.slice(1) : list).map(s => `<li><button data-s="${esc(s.id)}">${letterHtml(s.letter)}<span>${esc(s.label)}<span class="sub">${s.towards ? 'Towards ' + esc(s.towards) + ' · ' : ''}${esc(s.routes)}${s.dist ? ' · ' + Math.round(s.dist) + ' m · ' + walkMins(s.dist) + ' min walk' : ''}</span></span></button></li>`).join('') + '</ul>';
   bindCrumb(back);
   P().querySelectorAll('[data-s]').forEach(b => b.onclick = () => arrivalsView(S.busList.find(s => s.id === b.dataset.s)));
   const pts = [];
@@ -639,7 +686,50 @@ function busListView() {
     L.marker([s.lat, s.lon], { icon }).bindTooltip(esc(s.label)).on('click', () => arrivalsView(s)).addTo(layers.stops);
     pts.push([s.lat, s.lon]);
   }
+  const me = S.nearMe;
+  if (me && list.length) {
+    const c = list[0], d = Math.round(c.dist ?? me.distanceTo([c.lat, c.lon]));
+    $('#closest').innerHTML = `<small>Closest bus stop</small>
+      <button class="cl" data-s="${esc(c.id)}">${letterHtml(c.letter)}<span><b>${esc(c.label)}</b><span class="sub">${c.towards ? 'Towards ' + esc(c.towards) : esc(c.routes)}</span></span></button>
+      <div class="big">${d} m · ${walkMins(d)} min walk</div><div class="arrchips" id="clArr"><span class="wait">Next buses…</span></div>`;
+    $('#closest').hidden = false;
+    $('#closest [data-s]').onclick = () => arrivalsView(c);
+    meToStop(me, c, '#E1251B', `Closest stop · ${walkMins(d)} min walk`);
+    api(`/StopPoint/${encodeURIComponent(c.id)}/Arrivals`).then(a => {
+      if (!$('#clArr')) return;
+      a.sort((x, y) => x.timeToStation - y.timeToStation);
+      $('#clArr').innerHTML = a.slice(0, 5).map(x => `<span>${esc(x.lineName)} · ${esc(fmtMins(x))}</span>`).join('') || '<span class="wait">No buses due right now</span>';
+    }).catch(() => { if ($('#clArr')) $('#clArr').innerHTML = ''; });
+    map.fitBounds(L.latLngBounds([[me.lat, me.lng], [c.lat, c.lon]]), { padding: [60, 60], maxZoom: 17 });
+    return;
+  }
   if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 17 });
+}
+
+/* nearest Underground / train stations */
+async function nearStations(ll) {
+  S.line = null; S.stop = null; stopTimers(); clearMap();
+  const tabName = S.tab === 'tube' ? 'Underground' : 'Trains';
+  const back = [{ t: tabName, fn: linesView }, { t: 'Near you' }];
+  P().innerHTML = crumb(back) + `<h2>${tabName === 'Trains' ? 'Train stations' : 'Stations'} near you</h2><div class="closest" id="closest" hidden></div><ul class="list" id="nearList"><li class="note">Looking for stations…</li></ul>`;
+  bindCrumb(back);
+  let r;
+  try { r = await api(`/StopPoint?lat=${ll.lat.toFixed(5)}&lon=${ll.lng.toFixed(5)}&stopTypes=NaptanMetroStation,NaptanRailStation&radius=2000&modes=${tabModes().join(',')}`); }
+  catch (e) { if ($('#nearList')) $('#nearList').innerHTML = `<li>${failHtml(e)}</li>`; return; }
+  if (!$('#nearList')) return;
+  const list = (r.stopPoints || []).filter(s => (s.modes || []).some(m => tabModes().includes(m))).sort((a, b) => a.distance - b.distance).slice(0, 12);
+  if (!list.length) { $('#nearList').innerHTML = '<li class="note">No stations within 2 km of you.</li>'; return; }
+  const lineIds = s => (s.lineModeGroups || []).filter(g => tabModes().includes(g.modeName)).flatMap(g => g.lineIdentifier);
+  const open = s => openStation({ id: s.naptanId, name: s.commonName, lat: s.lat, lon: s.lon });
+  const c = list[0], d = Math.round(c.distance), cl = lineIds(c);
+  $('#closest').innerHTML = `<small>Closest station</small><button class="cl" data-n="0"><span class="dot" style="--c:${colorOf(cl[0])}"></span><span><b>${esc(cleanName(c.commonName))}</b></span></button>
+    <div class="big">${d} m · ${walkMins(d)} min walk</div><div class="legs">${cl.map(l => `<span class="leg" style="--c:${colorOf(l)};color:${inkOn(colorOf(l))}">${esc(lineName(l))}</span>`).join('')}</div>`;
+  $('#closest').hidden = false;
+  $('#nearList').innerHTML = list.slice(1).map((s, i) => `<li><button data-n="${i + 1}"><span class="dot" style="--c:${colorOf(lineIds(s)[0])}"></span><span>${esc(cleanName(s.commonName))}<span class="sub">${Math.round(s.distance)} m · ${walkMins(s.distance)} min walk · ${esc(lineIds(s).map(lineName).join(', '))}</span></span></button></li>`).join('');
+  P().querySelectorAll('[data-n]').forEach(b => b.onclick = () => open(list[+b.dataset.n]));
+  for (const s of list.slice(1)) L.circleMarker([s.lat, s.lon], { radius: 7, color: '#111', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(esc(cleanName(s.commonName))).on('click', () => open(s)).addTo(layers.stops);
+  meToStop(ll, c, colorOf(cl[0]), `${esc(cleanName(c.commonName))} · ${walkMins(d)} min walk`);
+  map.fitBounds(L.latLngBounds([[ll.lat, ll.lng], [c.lat, c.lon]]), { padding: [60, 60], maxZoom: 17 });
 }
 
 async function busGo(route, code) {
@@ -694,6 +784,121 @@ async function busRoute(route, code) {
   draw($('#q').value); $('#q').oninput = e => draw(e.target.value);
   drawVehicles();
   refreshTimer = setInterval(() => !document.hidden && drawVehicles(), 30000);
+}
+
+/* ---------- journey planner ---------- */
+const PJ = { from: null, to: null }; // { label, param } or { label: 'My location', me: true }
+const isPostcode = q => /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(q.trim());
+const MODE_NAMES = { tube: 'Underground', bus: 'Bus', overground: 'Overground', 'elizabeth-line': 'Elizabeth line', dlr: 'DLR', tram: 'Tram', 'national-rail': 'National Rail', 'river-bus': 'River', 'cable-car': 'Cable car' };
+async function placeSuggestions(q) {
+  if (isPostcode(q)) return [{ label: q.trim().toUpperCase(), sub: 'Postcode', param: q.replace(/\s+/g, '').toUpperCase() }];
+  const r = await api(`/StopPoint/Search/${encodeURIComponent(q)}?maxResults=6`, 6e5);
+  const seen = new Set();
+  return (r.matches || []).map(m => ({ label: cleanName(m.name), sub: (m.modes || []).map(x => MODE_NAMES[x]).filter(Boolean).join(' · '), param: `${m.lat},${m.lon}` }))
+    .filter(x => !seen.has(x.label + x.sub) && seen.add(x.label + x.sub));
+}
+
+function planView() {
+  S.line = null; S.stop = null; stopTimers(); clearMap();
+  P().innerHTML = `<h2>Plan a journey</h2>
+    <form id="planForm" autocomplete="off">
+      <label class="fl">From<input id="pf" placeholder="My location" value="${esc(PJ.from?.label || '')}"></label>
+      <ul class="list sugg" id="pfS"></ul>
+      <label class="fl">To<input id="pt" placeholder="Station, stop or postcode" value="${esc(PJ.to?.label || '')}" enterkeyhint="go"></label>
+      <ul class="list sugg" id="ptS"></ul>
+      <div class="chips" style="margin-top:10px"><button type="button" id="useMe">From my location</button><button type="button" id="swap">Swap</button></div>
+      <button class="btn" style="width:100%">Find the fastest route</button>
+    </form>
+    <div id="jres"></div>
+    <p class="note">Routes come from TfL's journey planner and use the Underground, buses, trains, DLR, trams and walking. Leave From empty to start where you are.</p>`;
+  const wire = (inId, listId, key) => {
+    let deb, n = 0;
+    $('#' + inId).oninput = e => {
+      PJ[key] = null; clearTimeout(deb);
+      const q = e.target.value.trim(), box = $('#' + listId);
+      if (q.length < 2) { box.innerHTML = ''; return; }
+      const my = ++n;
+      deb = setTimeout(async () => {
+        let sg; try { sg = await placeSuggestions(q); } catch { return; }
+        if (my !== n || !$('#' + listId)) return;
+        box.innerHTML = sg.map((x, i) => `<li><button type="button" data-i="${i}"><span class="dot"></span><span>${esc(x.label)}<span class="sub">${esc(x.sub)}</span></span></button></li>`).join('');
+        box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { PJ[key] = sg[+b.dataset.i]; $('#' + inId).value = PJ[key].label; box.innerHTML = ''; });
+      }, 300);
+    };
+  };
+  wire('pf', 'pfS', 'from'); wire('pt', 'ptS', 'to');
+  $('#useMe').onclick = () => { PJ.from = { label: 'My location', me: true }; $('#pf').value = 'My location'; $('#pfS').innerHTML = ''; };
+  $('#swap').onclick = () => { [PJ.from, PJ.to] = [PJ.to, PJ.from]; if (PJ.to?.me) PJ.to = null; $('#pf').value = PJ.from?.label || ''; $('#pt').value = PJ.to?.label || ''; };
+  $('#planForm').onsubmit = e => { e.preventDefault(); planRun(); };
+}
+
+async function resolvePlace(key, inId) {
+  const typed = $('#' + inId).value.trim();
+  if (key === 'from' && (PJ.from?.me || !typed || /^my location$/i.test(typed))) {
+    const ll = await locate();
+    PJ.from = { label: 'My location', me: true };
+    return `${ll.lat.toFixed(5)},${ll.lng.toFixed(5)}`;
+  }
+  if (PJ[key] && PJ[key].label === typed) return PJ[key].param;
+  if (!typed) throw new Error(key === 'to' ? 'Type where you want to go.' : 'Type where you\'re starting from.');
+  const sg = await placeSuggestions(typed);
+  if (!sg.length) throw new Error(`Couldn't find “${typed}”. Try a station, a bus stop name or a postcode.`);
+  PJ[key] = sg[0]; $('#' + inId).value = sg[0].label;
+  return sg[0].param;
+}
+
+async function planRun() {
+  const out = $('#jres');
+  $('#pfS').innerHTML = ''; $('#ptS').innerHTML = '';
+  out.innerHTML = '<p class="note">Finding the fastest route…</p>';
+  let from, to, d;
+  try {
+    from = await resolvePlace('from', 'pf');
+    to = await resolvePlace('to', 'pt');
+    d = await api(`/Journey/JourneyResults/${encodeURIComponent(from)}/to/${encodeURIComponent(to)}?journeyPreference=leasttime&alternativeWalking=true`);
+  } catch (e) { if ($('#jres')) out.innerHTML = failHtml(e); return; }
+  if (!$('#jres')) return;
+  if (!d.journeys?.length) { out.innerHTML = '<p class="note">TfL couldn\'t find a route between those places. Try a nearby station or a postcode.</p>'; return; }
+  // the planner repeats the same route at later times: group them
+  const sig = j => j.legs.map(l => l.mode.id + ':' + (l.routeOptions?.[0]?.name || '')).join('|');
+  const groups = new Map();
+  for (const j of d.journeys) { const k = sig(j); if (!groups.has(k)) groups.set(k, { j, also: [] }); else groups.get(k).also.push(j.startDateTime.slice(11, 16)); }
+  const opts = [...groups.values()].sort((a, b) => a.j.duration - b.j.duration || a.j.arrivalDateTime.localeCompare(b.j.arrivalDateTime)).slice(0, 5);
+  const legColor = l => l.mode.id === 'walking' ? '#1a73e8' : l.mode.id === 'bus' ? '#E1251B' : colorOf(l.routeOptions?.[0]?.lineIdentifier?.id || l.mode.id);
+  const legChip = l => l.mode.id === 'walking' ? `<span class="leg walk">Walk ${l.duration}</span>`
+    : `<span class="leg" style="--c:${legColor(l)};color:${inkOn(legColor(l))}">${esc(l.routeOptions?.[0]?.name || MODE_NAMES[l.mode.id] || l.mode.name)}</span>`;
+  out.innerHTML = opts.map(({ j, also }, i) => `<button class="jcard" data-j="${i}" aria-pressed="false">
+      <span class="jtop"><b class="jdur">${j.duration} min</b><span>${esc(j.startDateTime.slice(11, 16))} → ${esc(j.arrivalDateTime.slice(11, 16))}</span>${i === 0 ? '<span class="tag">Fastest</span>' : ''}</span>
+      <span class="legs">${j.legs.map(legChip).join('<span class="arr">›</span>')}</span>
+      ${also.length ? `<span class="sub">Same route also leaves at ${esc(also.slice(0, 3).join(', '))}</span>` : ''}
+    </button><ol class="steps" id="steps${i}" hidden></ol>`).join('');
+  const show = i => {
+    const { j } = opts[i];
+    out.querySelectorAll('.jcard').forEach(b => b.setAttribute('aria-pressed', b.dataset.j == i));
+    out.querySelectorAll('.steps').forEach(o => o.hidden = true);
+    const ol = $('#steps' + i); ol.hidden = false;
+    ol.innerHTML = j.legs.map(l => {
+      const stops = l.path?.stopPoints?.length;
+      const dir = l.routeOptions?.[0]?.directions?.[0];
+      return `<li><span class="t">${esc(l.departureTime.slice(11, 16))}</span><span class="n" style="--c:${legColor(l)}"></span>
+        <span><b>${esc(l.instruction.summary)}</b><small>${l.mode.id === 'walking' ? '' : 'From ' + esc(cleanName(l.departurePoint.commonName)) + (dir ? ', towards ' + esc(cleanName(dir)) : '') + ' · '}${l.duration} min${stops && l.mode.id !== 'walking' ? ' · ' + stops + ' stops' : ''}</small></span></li>`;
+    }).join('') + `<li><span class="t">${esc(j.arrivalDateTime.slice(11, 16))}</span><span class="n" style="--c:#111"></span><span><b>Arrive</b></span></li>`;
+    clearMap();
+    const all = [];
+    for (const l of j.legs) {
+      let pts = []; try { pts = JSON.parse(l.path.lineString); } catch {}
+      if (!pts.length) continue;
+      L.polyline(pts, l.mode.id === 'walking' ? { color: '#1a73e8', weight: 4, dashArray: '2 8' } : { color: legColor(l), weight: 6, opacity: .9 }).addTo(layers.route);
+      all.push(...pts);
+    }
+    if (all.length) {
+      L.circleMarker(all[0], { radius: 8, color: '#111', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Start').addTo(layers.stops);
+      L.circleMarker(all[all.length - 1], { radius: 9, color: '#fff', weight: 3, fillColor: '#111', fillOpacity: 1 }).bindTooltip('Destination', { permanent: true, direction: 'bottom', offset: [0, 8] }).addTo(layers.stops);
+      map.fitBounds(L.latLngBounds(all), { paddingTopLeft: [40, 40], paddingBottomRight: [40, 50] });
+    }
+  };
+  out.querySelectorAll('.jcard').forEach(b => b.onclick = () => show(+b.dataset.j));
+  show(0);
 }
 
 /* ---------- API key dialog ---------- */
