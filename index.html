@@ -86,6 +86,11 @@ dialog{border:0;border-radius:10px;padding:20px;max-width:440px;background:var(-
 dialog::backdrop{background:#0006}
 dialog input{width:100%;font-size:16px;padding:10px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);margin:8px 0}
 .leaflet-container{font:inherit}
+.mapbtns{display:flex;flex-direction:column;gap:6px}
+.mapbtns button{background:#fff;color:#111;border:0;border-radius:6px;min-height:44px;padding:0 14px;font-weight:700;box-shadow:0 1px 5px #0005}
+body.mapfull main{grid-template-columns:minmax(0,1fr)}
+body.mapfull #panel{display:none}
+@media(max-width:760px){body.mapfull main{grid-template-rows:minmax(0,1fr)}}
 .leaflet-popup-content{font-size:14px;line-height:1.4}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -169,10 +174,44 @@ function goDemo() {
 
 /* ---------- map ---------- */
 const map = L.map('map', { zoomControl: true }).setView([51.5074, -0.1278], 12);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+const base = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
   maxZoom: 19, subdomains: 'abcd',
   attribution: '&copy; OpenStreetMap contributors &copy; CARTO · Powered by TfL Open Data'
 }).addTo(map);
+// if the main map tiles won't load, switch to OpenStreetMap's own tiles
+let tileFails = 0, tileOk = false;
+base.on('tileload', () => { tileOk = true; });
+base.on('tileerror', () => {
+  if (tileOk || ++tileFails < 4) return;
+  map.removeLayer(base);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors · Powered by TfL Open Data' }).addTo(map).bringToBack();
+  tileOk = true;
+});
+
+// map buttons: full-screen map and "where am I"
+const MapBtns = L.Control.extend({ options: { position: 'topright' }, onAdd() {
+  const d = L.DomUtil.create('div', 'mapbtns');
+  d.innerHTML = '<button id="fullBtn" type="button">Full map</button><button id="meBtn" type="button">My location</button>';
+  L.DomEvent.disableClickPropagation(d);
+  return d;
+} });
+new MapBtns().addTo(map);
+const setFull = on => {
+  document.body.classList.toggle('mapfull', on);
+  $('#fullBtn').textContent = on ? 'Show list' : 'Full map';
+  setTimeout(() => map.invalidateSize(), 60);
+};
+$('#fullBtn').onclick = () => setFull(!document.body.classList.contains('mapfull'));
+$('#meBtn').onclick = () => {
+  if (!navigator.geolocation) return;
+  $('#meBtn').textContent = 'Finding you…';
+  navigator.geolocation.getCurrentPosition(p => {
+    const ll = L.latLng(p.coords.latitude, p.coords.longitude);
+    layers.me.clearLayers();
+    L.marker(ll, { icon: L.divIcon({ html: '<div class="me"></div>', className: '', iconSize: [16, 16] }) }).addTo(layers.me);
+    map.setView(ll, 16); $('#meBtn').textContent = 'My location';
+  }, () => { $('#meBtn').textContent = 'Location off'; setTimeout(() => $('#meBtn').textContent = 'My location', 3000); }, { timeout: 8000, enableHighAccuracy: true });
+};
 const layers = { route: L.layerGroup().addTo(map), stops: L.layerGroup().addTo(map), veh: L.layerGroup().addTo(map), me: L.layerGroup().addTo(map) };
 const clearMap = () => { layers.route.clearLayers(); layers.stops.clearLayers(); layers.veh.clearLayers(); };
 setTimeout(() => map.invalidateSize(), 200);
@@ -426,6 +465,7 @@ async function stationsView(line) {
 
 /* arrivals at station */
 function arrivalsView(stop, only) {
+  if (document.body.classList.contains('mapfull')) setFull(false);
   S.stop = stop; S.arrivals = []; S.updated = 0; S.err = '';
   const line = S.line;
   S.busOnly = only !== undefined ? only : (S.tab === 'bus' && line ? line.id : null);
