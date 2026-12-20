@@ -1,0 +1,19 @@
+{
+  "name": "next-stop-london",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Live London bus, Underground and train arrivals, line maps and journey planning.",
+  "scripts": {
+    "build": "node scripts/build-www.mjs",
+    "ios": "npm run build && npx cap sync ios && npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.0.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/ios": "9.0.0",
+    "@capacitor/local-notifications": "9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.0.0"
+  }
+}

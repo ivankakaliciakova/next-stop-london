@@ -14,3 +14,14 @@ Open the GitHub Pages link for this repository, then:
 
 - **iPhone (Safari):** Share → Add to Home Screen
 - **Android (Chrome):** ⋮ menu → Install app / Add to Home screen
+
+## iPhone app
+
+The `ios/` folder is the App Store version, built with Capacitor. It adds arrival notifications on top of the web app. See [APP_STORE.md](APP_STORE.md) for how to build it on a Mac and submit it.
+
+```sh
+npm install
+npm run ios   # copies the web app into ios/ and opens Xcode
+```
+
+Help: [support.html](support.html) · Privacy: [privacy.html](privacy.html)
