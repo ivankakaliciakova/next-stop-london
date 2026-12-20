@@ -2,9 +2,9 @@
 
 Live London bus, Underground and train arrivals on a map, as an app you can install on your phone.
 
-- **Buses:** search a route (e.g. 73) to see its buses on the map, or find stops by name, near you, or by tapping the map.
-- **Underground:** pick a line, then a station, for a departure board by platform.
-- **Trains:** Overground, Elizabeth line, DLR and Tram.
+- **Buses:** type a route number and the stop code (the letter on the stop flag, e.g. KA, or the 5-digit code on the sign) to jump straight to arrivals. Or search a route (e.g. 73) to see its buses on the map, or find stops by name, near you, or by tapping the map.
+- **Underground:** type a station name, or pick a line and then a station, for a departure board by platform.
+- **Trains:** Overground, Elizabeth line, DLR and Tram. Type a station name or pick a line.
 
 Data: Transport for London Unified API (Powered by TfL Open Data). Vehicle positions on the map are estimated from predicted arrival times.
 

@@ -50,6 +50,11 @@ h3{font-size:15px;margin:18px 0 8px;color:var(--mut);font-weight:600}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .search{display:flex;gap:8px;margin-bottom:10px}
 .search input{flex:1;font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--bg)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:6px}
+.two label{font-size:13px;font-weight:600;color:var(--mut);display:grid;gap:4px}
+.two input{font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink);font-weight:700;text-transform:uppercase}
+.two .btn{grid-column:1/-1}
+.link{border:0;background:none;padding:6px 0;color:var(--ink);text-decoration:underline;font-weight:600}
 .btn{border:0;background:var(--ink);color:var(--bg);border-radius:6px;padding:0 16px;min-height:44px;font-weight:700}
 .btn.alt{background:var(--soft);color:var(--ink)}
 .list{list-style:none;margin:0;padding:0}
@@ -256,12 +261,18 @@ function minsCell(a) { const s = secsLeft(a); return s < 45 ? 'Due' : `${Math.ro
 async function loadArrivals() {
   const st = S.stop; if (!st) return;
   try {
-    let a = await api(`/StopPoint/${encodeURIComponent(st.id)}/Arrivals`);
-    if (S.line && S.tab !== 'bus') a = a.filter(x => x.lineId === S.line.id);
-    if (!a.length && S.tab === 'rail' && S.line) {
+    const ids = st.ids || [st.id];
+    const got = await Promise.allSettled(ids.map(id => api(`/StopPoint/${encodeURIComponent(id)}/Arrivals`)));
+    if (got.every(g => g.status === 'rejected')) throw got[0].reason;
+    let a = got.flatMap(g => g.value || []);
+    if (S.tab === 'bus') { if (S.busOnly) a = a.filter(x => String(x.lineId).toLowerCase() === S.busOnly); }
+    else if (S.line) a = a.filter(x => x.lineId === S.line.id);
+    else if (st.modes) a = a.filter(x => st.modes.includes(x.modeName));
+    const lineIds = S.line ? [S.line.id] : st.lineIds || [];
+    if (!a.length && S.tab === 'rail' && lineIds.length) {
       // Overground and Elizabeth line often publish departures rather than arrivals
-      const d = await api(`/StopPoint/${encodeURIComponent(st.id)}/ArrivalDepartures?lineIds=${encodeURIComponent(S.line.id)}`).catch(() => []);
-      a = d.map(x => ({ lineId: S.line.id, lineName: S.line.name, platformName: x.platformName || '', destinationName: x.destinationName,
+      const ds = await Promise.all(ids.map(id => api(`/StopPoint/${encodeURIComponent(id)}/ArrivalDepartures?lineIds=${lineIds.map(encodeURIComponent).join(',')}`).catch(() => [])));
+      a = ds.flat().map(x => ({ lineId: lineIds[0], lineName: S.line?.name || '', platformName: x.platformName || '', destinationName: x.destinationName,
         expectedArrival: x.estimatedTimeOfDeparture || x.scheduledTimeOfDeparture, currentLocation: x.departureStatus && x.departureStatus !== 'OnTime' ? x.departureStatus : '' }));
     }
     if (S.stop !== st) return;
@@ -273,7 +284,8 @@ async function loadArrivals() {
 
 function renderBoard() {
   const el = $('#board'); if (!el) return;
-  const color = S.line ? colorOf(S.line.id) : '#E1251B';
+  const color = S.line ? colorOf(S.line.id) : S.stop?.lineIds?.length ? colorOf(S.stop.lineIds[0]) : '#E1251B';
+  const only = S.tab === 'bus' && S.busOnly ? `<p class="note">Showing route ${esc(S.busOnly.toUpperCase())} only · <button class="link" id="allR">Show all routes</button></p>` : '';
   if (S.err) { el.innerHTML = `<p class="note">${esc(S.err)}</p>`; return; }
   if (!S.updated) { el.innerHTML = '<p class="note">Fetching arrivals…</p>'; return; }
   const a = S.arrivals;
@@ -294,8 +306,9 @@ function renderBoard() {
         <span class="mins">${minsCell(x)}</span></div>`).join('') + '</div>').join('');
   }
   const ago = Math.round((Date.now() - S.updated) / 1000);
-  el.innerHTML = html + `<div class="meta"><span>Updated ${ago < 5 ? 'just now' : ago + 's ago'} · refreshes every 30s</span><button class="btn alt" id="refresh" style="min-height:36px">Refresh</button></div>`;
+  el.innerHTML = only + html + `<div class="meta"><span>Updated ${ago < 5 ? 'just now' : ago + 's ago'} · refreshes every 30s</span><button class="btn alt" id="refresh" style="min-height:36px">Refresh</button></div>`;
   $('#refresh').onclick = () => { S.updated = 0; renderBoard(); loadArrivals(); drawVehicles(); };
+  if ($('#allR')) $('#allR').onclick = () => { S.busOnly = null; S.updated = 0; renderBoard(); loadArrivals(); };
 }
 
 function startTimers() {
@@ -325,13 +338,19 @@ async function linesView() {
   const isTube = S.tab === 'tube';
   const modes = isTube ? 'tube' : S.railMode;
   const chips = isTube ? '' : '<div class="chips">' + RAIL_MODES.map(m => `<button data-m="${m.id}" aria-pressed="${m.id === S.railMode}">${m.name}</button>`).join('') + '</div>';
-  P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2>${chips}<h3>Choose a line</h3><div class="lines" id="lines"><p class="note">Loading lines…</p></div>`;
+  P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2>
+    <form class="search" id="stForm"><input id="sq" placeholder="Type a station, e.g. ${isTube ? 'Wanstead' : 'Stratford'}" aria-label="Type a station" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button></form>
+    <ul class="list" id="stRes"></ul>
+    <h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div>`;
   P().querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.railMode = b.dataset.m; store.set('nsl_rail', S.railMode); linesView(); });
+  let deb;
+  $('#sq').oninput = e => { clearTimeout(deb); const q = e.target.value.trim(); if (q.length < 2) { $('#stRes').innerHTML = ''; return; } deb = setTimeout(() => stationSearch(q), 350); };
+  $('#stForm').onsubmit = e => { e.preventDefault(); clearTimeout(deb); const q = $('#sq').value.trim(); if (q) stationSearch(q, true); };
   map.setView([51.5074, -0.1278], 11);
   let lines;
   try { lines = await api(`/Line/Mode/${modes}/Status`, 60000); }
   catch (e) { $('#lines').innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
-  if (S.line || (S.tab === 'bus')) return;
+  if (S.line || S.stop || S.tab === 'bus' || !$('#lines')) return;
   $('#lines').innerHTML = lines.map(l => {
     const st = l.lineStatuses?.[0]; const good = !st || st.statusSeverity === 10;
     return `<button class="lineBtn" data-l="${esc(l.id)}" style="--c:${colorOf(l.id)}"><b>${esc(l.name)}</b><small class="${good ? '' : 'bad'}">${esc(st?.statusSeverityDescription || '')}</small></button>`;
@@ -339,9 +358,43 @@ async function linesView() {
   P().querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const l = lines.find(x => x.id === b.dataset.l); stationsView(l); });
   // light network sketch on the map
   if (isTube) for (const l of lines) routeInfo(l.id).then(info => {
-    if (S.line || S.tab !== 'tube') return;
+    if (S.line || S.stop || S.tab !== 'tube') return;
     for (const seg of info.lines) L.polyline(seg, { color: colorOf(l.id), weight: 3, opacity: .7 }).addTo(layers.route);
   }).catch(() => {});
+}
+
+/* type a station: search across every line of this tab's modes */
+const tabModes = () => S.tab === 'tube' ? ['tube'] : RAIL_MODES.map(m => m.id);
+async function stationSearch(q, openFirst) {
+  const box = $('#stRes'); if (!box) return;
+  const modes = tabModes();
+  let r;
+  try { r = await api(`/StopPoint/Search/${encodeURIComponent(q)}?modes=${modes.join(',')}&maxResults=8`, 6e5); }
+  catch (e) { box.innerHTML = `<li class="note">${esc(e.message)}</li>`; return; }
+  if (!$('#stRes') || $('#sq').value.trim() !== q) return;
+  const m = (r.matches || []).filter(x => !x.modes || x.modes.some(md => modes.includes(md)));
+  if (!m.length) { box.innerHTML = `<li class="note">No ${S.tab === 'tube' ? 'Underground' : 'train'} station matches “${esc(q)}”.</li>`; return; }
+  if (openFirst && m.length === 1) return openStation(m[0]);
+  box.innerHTML = m.map((x, i) => `<li><button data-i="${i}"><span class="dot"></span><span>${esc(cleanName(x.name))}<span class="sub">${esc((x.modes || []).filter(md => modes.includes(md)).map(md => (RAIL_MODES.find(rm => rm.id === md)?.name) || (md === 'tube' ? 'Underground' : md)).join(' · '))}</span></span></button></li>`).join('');
+  box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => openStation(m[+b.dataset.i]));
+}
+
+async function openStation(match) {
+  const modes = tabModes();
+  const label = cleanName(match.name);
+  let sp = null;
+  try { sp = await api(`/StopPoint/${encodeURIComponent(match.id)}`, 36e5); } catch {}
+  const ids = [], lineIds = new Set();
+  const walk = s => {
+    if (/Naptan(Metro|Rail)Station/.test(s.stopType || '') && (s.modes || []).some(md => modes.includes(md))) ids.push(s.naptanId || s.id);
+    for (const g of s.lineModeGroups || []) if (modes.includes(g.modeName)) g.lineIdentifier.forEach(l => lineIds.add(l));
+    (s.children || []).forEach(walk);
+  };
+  if (sp) walk(sp);
+  const lines = [...lineIds];
+  S.line = null;
+  arrivalsView({ id: ids[0] || match.id, ids: ids.length ? [...new Set(ids)] : [match.id], modes, lineIds: lines, label,
+    lat: sp?.lat ?? match.lat, lon: sp?.lon ?? match.lon });
 }
 
 /* choose station */
@@ -372,19 +425,29 @@ async function stationsView(line) {
 }
 
 /* arrivals at station */
-function arrivalsView(stop) {
+function arrivalsView(stop, only) {
   S.stop = stop; S.arrivals = []; S.updated = 0; S.err = '';
   const line = S.line;
+  S.busOnly = only !== undefined ? only : (S.tab === 'bus' && line ? line.id : null);
+  const tabName = S.tab === 'tube' ? 'Underground' : 'Trains';
+  const routeId = line?.id;
   const back = S.tab === 'bus'
-    ? [{ t: 'Buses', fn: busHome }, ...(S.busTitle ? [{ t: S.busTitle, fn: busListView }] : []), { t: stop.label }]
-    : [{ t: S.tab === 'tube' ? 'Underground' : 'Trains', fn: linesView }, { t: line.name, fn: () => stationsView({ id: line.id, name: line.name, lineStatuses: [line.status].filter(Boolean) }) }, { t: stop.label }];
-  const sub = S.tab === 'bus' ? (stop.letter ? `Stop ${esc(stop.letter)}` : '') + (stop.towards ? ` · towards ${esc(stop.towards)}` : '') : esc(line.name);
+    ? [{ t: 'Buses', fn: busHome }, ...(S.busTitle ? [{ t: S.busTitle, fn: routeId ? () => busRoute(routeId) : busListView }] : []), { t: stop.label }]
+    : line ? [{ t: tabName, fn: linesView }, { t: line.name, fn: () => stationsView({ id: line.id, name: line.name, lineStatuses: [line.status].filter(Boolean) }) }, { t: stop.label }]
+    : [{ t: tabName, fn: linesView }, { t: stop.label }];
+  const lineNames = (stop.lineIds || []).map(l => l === 'hammersmith-city' ? 'Hammersmith & City' : l === 'waterloo-city' ? 'Waterloo & City' : l === 'dlr' ? 'DLR' : l === 'elizabeth' ? 'Elizabeth line' : l[0].toUpperCase() + l.slice(1)).join(' · ');
+  const sub = S.tab === 'bus' ? (stop.letter ? `Stop ${esc(stop.letter)}` : '') + (stop.sms ? ` · code ${esc(stop.sms)}` : '') + (stop.towards ? ` · towards ${esc(stop.towards)}` : '') : esc(line ? line.name : lineNames);
   P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="board"></div>`;
   bindCrumb(back);
+  if (stop.lat == null) { renderBoard(); loadArrivals(); startTimers(); return; }
   map.setView([stop.lat, stop.lon], Math.max(map.getZoom(), 15));
   layers.stops.eachLayer(m => m.setStyle && m.setStyle({ radius: 6, fillColor: '#fff' }));
-  L.circleMarker([stop.lat, stop.lon], { radius: 11, color: S.tab === 'bus' ? '#E1251B' : '#111', weight: 4, fillColor: S.line ? colorOf(S.line.id) : '#E1251B', fillOpacity: 1 })
+  L.circleMarker([stop.lat, stop.lon], { radius: 11, color: S.tab === 'bus' ? '#E1251B' : '#111', weight: 4, fillColor: S.line ? colorOf(S.line.id) : stop.lineIds?.length ? colorOf(stop.lineIds[0]) : '#E1251B', fillOpacity: 1 })
     .bindTooltip(esc(stop.label), { permanent: true, direction: 'top', offset: [0, -10] }).addTo(layers.stops);
+  if (!line && stop.lineIds) for (const l of stop.lineIds) routeInfo(l).then(info => {
+    if (S.stop !== stop) return;
+    for (const seg of info.lines) L.polyline(seg, { color: colorOf(l), weight: 4, opacity: .8 }).addTo(layers.route);
+  }).catch(() => {});
   renderBoard(); loadArrivals(); startTimers();
 }
 
@@ -392,10 +455,18 @@ function arrivalsView(stop) {
 function busHome() {
   S.line = null; S.stop = null; S.busTitle = ''; stopTimers(); clearMap();
   P().innerHTML = `<h2>Buses</h2>
-    <form class="search" id="busForm"><input id="bq" placeholder="Route number or stop name" aria-label="Route number or stop name" autocomplete="off" value="${esc(store.get('nsl_bq', ''))}"><button class="btn">Go</button></form>
+    <form id="codeForm" class="two">
+      <label>Route number<input id="br" placeholder="e.g. 25" autocomplete="off" autocapitalize="characters" value="${esc(store.get('nsl_br', ''))}"></label>
+      <label>Stop code<input id="bc" placeholder="e.g. KA" autocomplete="off" autocapitalize="characters" value="${esc(store.get('nsl_bc', ''))}"></label>
+      <button class="btn">Show arrivals</button>
+    </form>
+    <p class="note">The stop code is the letter on the bus stop flag (like KA), or the 5-digit number on the stop's sign. Leave it empty to see the whole route.</p>
+    <h3>Or search a place or stop name</h3>
+    <form class="search" id="busForm"><input id="bq" placeholder="e.g. Trafalgar Square" aria-label="Place or stop name" autocomplete="off" value="${esc(store.get('nsl_bq', ''))}"><button class="btn alt">Search</button></form>
     <div class="chips"><button id="near">Stops near me</button><button id="here">Stops at map centre</button></div>
     <p class="note">Type a route like 73 or N29 to see its buses on the map, or a place like Trafalgar Square to find stops. You can also tap the map to find stops there.</p>
     <h3>Popular routes</h3><div class="chips" id="pop">${['73','38','25','148','12','N29','24','159'].map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>`;
+  $('#codeForm').onsubmit = e => { e.preventDefault(); const r = $('#br').value.trim(), c = $('#bc').value.trim(); store.set('nsl_br', r); store.set('nsl_bc', c); busGo(r, c); };
   $('#busForm').onsubmit = e => { e.preventDefault(); const q = $('#bq').value.trim(); if (!q) return; store.set('nsl_bq', q); busSearch(q); };
   $('#pop').querySelectorAll('[data-r]').forEach(b => b.onclick = () => busRoute(b.dataset.r));
   $('#near').onclick = () => {
@@ -465,7 +536,27 @@ function busListView() {
   if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 17 });
 }
 
-async function busRoute(route) {
+async function busGo(route, code) {
+  route = route.toLowerCase().replace(/^route\s*/, '').replace(/\s+/g, '');
+  code = code.toUpperCase().replace(/^STOP\s*/, '').replace(/\s+/g, '');
+  if (!route && !code) return;
+  if (/^\d{5}$/.test(code)) {
+    // 5-digit code from the stop sign
+    S.busTitle = ''; listLoading('Stop ' + code);
+    let sp;
+    try { sp = await api(`/StopPoint/Sms/${code}`); } catch { return listError(`No bus stop has the code ${code}. Check the number on the stop's sign.`); }
+    if (!sp || !(sp.naptanId || sp.id)) return listError(`No bus stop has the code ${code}.`);
+    const st = busStop(sp); st.sms = code;
+    const serves = !route || (sp.lines || []).some(l => l.id.toLowerCase() === route);
+    arrivalsView(st, route && serves ? route : null);
+    if (route && !serves) $('#board')?.insertAdjacentHTML('beforebegin', `<p class="note">Route ${esc(route.toUpperCase())} doesn't stop here, so all routes are shown.</p>`);
+    return;
+  }
+  if (!route) { listLoading('Stop ' + code); return listError(`Stop letters like ${code} repeat all over London, so type the route number too, or use the 5-digit code on the stop's sign.`); }
+  busRoute(route, code);
+}
+
+async function busRoute(route, code) {
   S.busTitle = 'Route ' + route.toUpperCase(); listLoading(S.busTitle);
   S.line = { id: route, name: route.toUpperCase() };
   let sp;
@@ -482,14 +573,19 @@ async function busRoute(route) {
   const order = Object.keys(line.info?.pos || {});
   const idx = Object.fromEntries(order.map((id, i) => [id, i]));
   const list = S.busList.slice().sort((a, b) => (idx[a.id] ?? 1e9) - (idx[b.id] ?? 1e9));
-  P().innerHTML = crumb(back) + `<h2>${esc(S.busTitle)}</h2><p class="note" id="vehCount">Finding buses…</p><div class="search"><input id="q" placeholder="Filter stops" aria-label="Filter stops" autocomplete="off"></div><ul class="list" id="stops"></ul>`;
+  const hits = code ? list.filter(s => s.letter.toUpperCase() === code) : [];
+  if (hits.length === 1) { drawVehicles(); return arrivalsView(hits[0]); }
+  const msg = !code ? '' : hits.length ? `Stop ${esc(code)} appears ${hits.length} times on route ${esc(route.toUpperCase())}. Pick the one you're at:` : `Route ${esc(route.toUpperCase())} has no stop ${esc(code)}. Here are all its stops:`;
+  P().innerHTML = crumb(back) + `<h2>${esc(S.busTitle)}</h2><p class="note" id="vehCount">Finding buses…</p>${msg ? `<p class="status" style="--c:#E1251B">${msg}</p>` : ''}<div class="search"><input id="q" placeholder="Filter by stop name or letter" aria-label="Filter stops" autocomplete="off" value="${hits.length ? esc(code) : ''}"></div><ul class="list" id="stops"></ul>`;
   bindCrumb(back);
   const draw = q => {
-    $('#stops').innerHTML = list.filter(s => (s.label + ' ' + s.towards).toLowerCase().includes(q.toLowerCase()))
+    const Q = q.trim().toUpperCase();
+    const exact = Q ? list.filter(s => s.letter.toUpperCase() === Q) : [];
+    $('#stops').innerHTML = (exact.length ? exact : list.filter(s => !Q || (s.label + ' ' + s.towards).toUpperCase().includes(Q)))
       .map(s => `<li><button data-s="${esc(s.id)}">${letterHtml(s.letter)}<span>${esc(s.label)}<span class="sub">${s.towards ? 'Towards ' + esc(s.towards) : ''}</span></span></button></li>`).join('') || '<li class="note">No stop matches.</li>';
     $('#stops').querySelectorAll('[data-s]').forEach(b => b.onclick = () => arrivalsView(list.find(s => s.id === b.dataset.s)));
   };
-  draw(''); $('#q').oninput = e => draw(e.target.value);
+  draw($('#q').value); $('#q').oninput = e => draw(e.target.value);
   drawVehicles();
   refreshTimer = setInterval(() => !document.hidden && drawVehicles(), 30000);
 }
@@ -522,7 +618,7 @@ const Demo = (() => {
         for (let j = ni; j < seq.length; j++) {
           const tts = Math.round((j * step - t0) + seed(v + j + k) * 30);
           if (tts < 0) continue;
-          out.push({ id: dir + v + j, vehicleId: bus ? 'LTZ' + (1000 + v * 7 + (dir === 'inbound' ? 3 : 0)) : String(200 + v), lineId, lineName: bus ? '73' : 'Victoria',
+          out.push({ id: dir + v + j, modeName: bus ? 'bus' : 'tube', vehicleId: bus ? 'LTZ' + (1000 + v * 7 + (dir === 'inbound' ? 3 : 0)) : String(200 + v), lineId, lineName: bus ? '73' : 'Victoria',
             naptanId: seq[j].id, stationName: seq[j].name, destinationName: bus ? cleanName(dest) : dest, direction: dir, timeToStation: tts,
             expectedArrival: new Date(Date.now() + tts * 1000).toISOString(), platformName: bus ? '' : (dir === 'outbound' ? 'Northbound - Platform 1' : 'Southbound - Platform 2'),
             currentLocation: bus ? '' : (j === ni ? 'Approaching ' + cleanName(seq[j].name) : 'Between ' + cleanName(seq[Math.max(0, ni - 1)].name) + ' and ' + cleanName(seq[ni].name)) });
@@ -544,6 +640,12 @@ const Demo = (() => {
     }
     if ((m = path.match(/^\/Line\/([^/]+)\/Arrivals/))) return arrivals(decodeURIComponent(m[1]));
     if ((m = path.match(/^\/StopPoint\/([^/?]+)\/Arrivals/))) { const id = decodeURIComponent(m[1]); return arrivals(id.startsWith('VIC') ? 'victoria' : '73', id); }
+    if ((m = path.match(/^\/StopPoint\/Search\/([^?]+)\?modes=([^&]+)/)) && m[2].includes('tube')) {
+      const q = decodeURIComponent(m[1]).toLowerCase();
+      return { matches: VIC.filter(s => s.name.toLowerCase().includes(q)).map(s => ({ id: s.id, name: s.name, lat: s.lat, lon: s.lon, modes: ['tube'] })) };
+    }
+    if (path.startsWith('/StopPoint/Sms/')) { const s = B73[1]; return { naptanId: s.id, commonName: s.name, lat: s.lat, lon: s.lon, indicator: 'Stop ' + s.letter, lines: [{ id: '73', name: '73' }] }; }
+    if ((m = path.match(/^\/StopPoint\/(VIC\d+)$/))) { const s = VIC.find(x => x.id === m[1]); return { naptanId: s.id, commonName: s.name, lat: s.lat, lon: s.lon, stopType: 'NaptanMetroStation', modes: ['tube'], lineModeGroups: [{ modeName: 'tube', lineIdentifier: ['victoria'] }], children: [] }; }
     if (path.startsWith('/StopPoint?') || path.startsWith('/StopPoint/Search')) return path.startsWith('/StopPoint?') ? { stopPoints: B73.map((s, i) => ({ naptanId: s.id, commonName: s.name, lat: s.lat, lon: s.lon, indicator: 'Stop ' + s.letter, lines: [{ name: '73' }], distance: 60 + i * 50 })) } : { matches: [] };
     return [];
   } };
