@@ -88,6 +88,19 @@ dialog{border:0;border-radius:10px;padding:20px;max-width:440px;background:var(-
 dialog::backdrop{background:#0006}
 dialog input{width:100%;font-size:16px;padding:10px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);margin:8px 0}
 .leaflet-container{font:inherit}
+.pv,.cam{background:var(--soft);border-radius:8px;padding:10px 12px;margin:8px 0}
+.pvhead,.camhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.pvch{margin:0;width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+.pvch button{flex:none}
+.pvch button{min-height:36px;padding:4px 10px;font-size:13px}
+.pvsvg{display:block;width:100%;height:auto;margin-top:8px;border-radius:10px}
+#pvTrain{transition:transform 1s linear,opacity .4s}
+.pvnote,.camcap{font-size:12px;color:var(--mut);margin:6px 0 0}
+.camview{position:relative;margin-top:8px;border-radius:8px;overflow:hidden;background:#000;aspect-ratio:352/288;display:grid;place-items:center}
+.camview img,.camview video{display:block;width:100%;height:100%;object-fit:cover}
+.live{position:absolute;left:8px;top:8px;background:#e4002b;color:#fff;font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px}
+.camdot{width:30px;height:30px;border-radius:50%;background:#111;border:2px solid #fff;display:grid;place-items:center;box-shadow:0 1px 4px #0007}
+@media(prefers-reduced-motion:reduce){#pvTrain{transition:none}}
 .vmark{position:relative;width:40px;height:40px;display:grid;place-items:center;transform:scale(var(--vs,1))}
 .vbody{display:block;line-height:0;filter:drop-shadow(0 1px 2px #0008)}
 .vmark.here .vbody{filter:drop-shadow(0 0 5px #ffd54a) drop-shadow(0 1px 2px #0008)}
@@ -207,7 +220,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '1.0 (12)';
+const APP_VERSION = '1.0 (13)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -641,6 +654,123 @@ function trainArt(lineId, dest) {
   ${car(2, 190, false)}${car(200, 200, true)}</svg>`;
 }
 
+/* ---------- nearest TfL traffic camera: real pictures, for bus stops ---------- */
+let camTimer = null, camMk = null;
+const camIcon = L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15],
+  html: `<div class="camdot"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" fill="#fff"/><circle cx="12" cy="13" r="3.6" fill="#111"/></svg></div>` });
+async function loadCam(stop) {
+  const box = $('#cam'); if (!box || stop.lat == null) return;
+  let r;
+  try { r = await api(`/Place?type=JamCam&lat=${stop.lat.toFixed(5)}&lon=${stop.lon.toFixed(5)}&radius=1000`, 6e5); } catch { return; }
+  if (S.stop !== stop || !$('#cam')) return;
+  const prop = (x, k) => (x.additionalProperties || []).find(p => p.key === k)?.value;
+  const cams = (r.places || []).filter(x => prop(x, 'available') === 'true' && prop(x, 'imageUrl'))
+    .sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0)).slice(0, 5);
+  if (!cams.length) { box.innerHTML = ''; return; }
+  let i = 0;
+  const show = () => {
+    const c = cams[i], img = prop(c, 'imageUrl'), vid = prop(c, 'videoUrl'), view = prop(c, 'view');
+    box.innerHTML = `<div class="cam">
+      <div class="camhead"><b>Traffic camera near this stop</b><span>TfL JamCam · ${Math.round(c.distance || 0)} m away</span></div>
+      <div class="camview"><img id="camImg" alt="Latest picture from the traffic camera at ${esc(c.commonName)}" src="${esc(img)}?t=${Date.now()}"></div>
+      <p class="camcap">${esc(c.commonName)}${view ? ' · ' + esc(view) : ''}. A new picture comes every few minutes.</p>
+      <div class="chips">${vid ? '<button id="camPlay" type="button">Play the latest clip</button>' : ''}${cams.length > 1 ? `<button id="camNext" type="button">Next camera (${i + 1} of ${cams.length})</button>` : ''}</div></div>`;
+    $('#camImg').onerror = () => { const v = $('.camview'); if (v) v.innerHTML = '<p class="empty" style="color:var(--mut)">This camera isn\'t sending pictures right now.</p>'; };
+    if ($('#camPlay')) $('#camPlay').onclick = () => { $('.camview').innerHTML = `<video src="${esc(vid)}" autoplay muted playsinline controls></video>`; };
+    if ($('#camNext')) $('#camNext').onclick = () => { i = (i + 1) % cams.length; show(); };
+    if (camMk) camMk.remove();
+    camMk = L.marker([c.lat, c.lon], { icon: camIcon, keyboard: false }).bindTooltip('Traffic camera').on('click', () => $('#cam')?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' })).addTo(layers.stops);
+  };
+  show();
+  clearInterval(camTimer);
+  camTimer = setInterval(() => { const im = $('#camImg'); if (im && !document.hidden) im.src = im.src.replace(/\?t=\d+$/, '') + '?t=' + Date.now(); }, 60000);
+}
+
+/* ---------- platform view: a drawing of the platform, from live arrival times ---------- */
+let pvPlat = null;
+const platLabel = p => /^\w{1,3}$/.test(p || '') ? 'Platform ' + p : (p || 'Platform');
+function platformSvg(lid, station) {
+  const front = isTubeLine(lid) ? '#d4222b' : OVERGROUND.includes(lid) ? '#ee7c0e' : colorOf(lid);
+  const skirt = isTubeLine(lid) || OVERGROUND.includes(lid) ? '#1b3e93' : '#454a52';
+  return `<svg class="pvsvg" viewBox="0 0 360 232" role="img" aria-label="Drawing of the platform with the next train">
+  <defs>
+    <linearGradient id="pvWallL" x1="0" x2="1"><stop offset="0" stop-color="#e8dec2"/><stop offset="1" stop-color="#8f8670"/></linearGradient>
+    <linearGradient id="pvWallR" x1="1" x2="0"><stop offset="0" stop-color="#e8dec2"/><stop offset="1" stop-color="#8f8670"/></linearGradient>
+    <linearGradient id="pvFloor" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8d8f93"/><stop offset="1" stop-color="#55585c"/></linearGradient>
+    <linearGradient id="pvRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${front}"/><stop offset="1" stop-color="${front}" stop-opacity=".8"/></linearGradient>
+    <linearGradient id="pvGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d4c5c"/><stop offset="1" stop-color="#10161d"/></linearGradient>
+    <radialGradient id="pvGlowG"><stop offset="0" stop-color="#fff6cf" stop-opacity=".9"/><stop offset="1" stop-color="#fff6cf" stop-opacity="0"/></radialGradient>
+    <clipPath id="pvClip"><rect width="360" height="232" rx="10"/></clipPath>
+  </defs>
+  <g clip-path="url(#pvClip)">
+    <rect width="360" height="232" fill="#1a1b1e"/>
+    <path d="M0 22L191 104V139L0 196Z" fill="url(#pvWallL)"/>
+    <path d="M360 22L255 104V139L360 158Z" fill="url(#pvWallR)"/>
+    ${[50, 80, 110, 140, 170].map(y => `<path d="M0 ${y}L191 ${104 + (y - 22) * 35 / 174}" stroke="#000" stroke-opacity=".12"/>`).join('')}
+    ${[40, 70, 100, 130].map(y => `<path d="M360 ${y}L255 ${104 + (y - 22) * 35 / 136}" stroke="#000" stroke-opacity=".12"/>`).join('')}
+    <path d="M60 0L205 96M300 0L243 96" stroke="#fffbe8" stroke-width="3" stroke-opacity=".55"/>
+    <path d="M191 139V112A32 32 0 0 1 255 112V139Z" fill="#030303" stroke="#cfc6aa" stroke-width="3"/>
+    <ellipse id="pvGlow" cx="223" cy="128" rx="22" ry="14" fill="url(#pvGlowG)" opacity="0"/>
+    <path d="M0 196L191 139H232L176 232H0Z" fill="#26221f"/>
+    ${[150, 160, 172, 186, 202, 220].map(y => { const k = (232 - y) / 93; return `<path d="M${(40 + k * 167 - 6).toFixed(1)} ${y}H${(128 + k * 96 + 6).toFixed(1)}" stroke="#4a4038" stroke-width="${(1 + (y - 139) / 40).toFixed(1)}"/>`; }).join('')}
+    <path d="M40 232L207 139M128 232L224 139" stroke="#a9a9a9" stroke-width="2.2"/>
+    <path d="M232 139H255L360 158V232H176Z" fill="url(#pvFloor)"/>
+    <path d="M232 139H235.5L184 232H176Z" fill="#f2c200"/>
+    <path d="M238 139H239.5L197 232H193Z" fill="#fff" opacity=".7"/>
+    <rect x="268" y="42" width="84" height="20" rx="2" fill="#1b3e93"/>
+    <text x="310" y="55.5" font-size="8.5" font-weight="700" fill="#fff" text-anchor="middle" font-family="Archivo,sans-serif">${esc(String(station).slice(0, 18))}</text>
+    <g id="pvTrain" style="opacity:0">
+      <path d="M-62 0V-86Q-62 -120 -30 -120H30Q62 -120 62 -86V0Z" fill="url(#pvRed)" stroke="#2a0a0c" stroke-width="2"/>
+      <rect x="-50" y="-114" width="100" height="12" rx="2" fill="#0b0b0b"/>
+      <text id="pvDest" x="0" y="-105" font-size="8" font-weight="700" fill="#ffb43a" text-anchor="middle" font-family="Archivo,sans-serif"></text>
+      <path d="M-50 -96H-15V-58H-52V-92Q-52 -96 -50 -96Z" fill="url(#pvGlass)" stroke="#7d8792"/>
+      <path d="M15 -96H50Q52 -96 52 -92V-58H15Z" fill="url(#pvGlass)" stroke="#7d8792"/>
+      <rect x="-12" y="-99" width="24" height="92" rx="2" fill="${front}" stroke="#2a0a0c" filter="brightness(.85)"/>
+      <rect x="-8" y="-93" width="16" height="26" rx="2" fill="url(#pvGlass)"/>
+      ${[-42, 42].map(x => `<circle cx="${x}" cy="-30" r="14" fill="url(#pvGlowG)"/><circle cx="${x}" cy="-30" r="5.5" fill="#fffbe6"/>`).join('')}
+      <rect x="-62" y="-13" width="124" height="13" fill="${skirt}"/>
+      <rect x="-18" y="-7" width="36" height="9" rx="2" fill="#222"/>
+    </g>
+    <path d="M70 0V14M190 0V14" stroke="#333" stroke-width="2"/>
+    <rect x="40" y="14" width="180" height="52" rx="3" fill="#050505" stroke="#3a3a3a" stroke-width="2"/>
+    ${[0, 1, 2].map(i => `<text id="pvL${i}" x="48" y="${29 + i * 13}" font-size="9.5" fill="#ffb43a" font-family="ui-monospace,Menlo,monospace"></text><text id="pvR${i}" x="212" y="${29 + i * 13}" font-size="9.5" fill="#ffb43a" text-anchor="end" font-family="ui-monospace,Menlo,monospace"></text>`).join('')}
+  </g></svg>`;
+}
+function renderPlatformView() {
+  const box = $('#pview'); if (!box) return;
+  const a = S.arrivals || [];
+  if (S.tab === 'bus' || !a.length) { box.innerHTML = ''; box._list = null; return; }
+  const plats = [...new Set(a.map(x => x.platformName || 'Platform'))];
+  if (!plats.includes(pvPlat)) pvPlat = plats[0];
+  const list = a.filter(x => (x.platformName || 'Platform') === pvPlat);
+  box.innerHTML = `<div class="pv">
+    <div class="pvhead"><b>Platform view</b>${plats.length > 1 ? `<div class="chips pvch">${plats.slice(0, 4).map(p => `<button type="button" data-p="${esc(p)}" aria-pressed="${p === pvPlat}">${esc(platLabel(p))}</button>`).join('')}</div>` : `<span>${esc(platLabel(pvPlat))}</span>`}</div>
+    ${platformSvg(list[0].lineId, S.stop.label)}
+    <p class="pvnote">A drawing made from live arrival times, not a camera.</p></div>`;
+  box.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { pvPlat = b.dataset.p; renderPlatformView(); });
+  box._list = list;
+  tickPlatform();
+}
+function tickPlatform() {
+  const box = $('#pview'); const list = box?._list; if (!list?.length) return;
+  const set = (id, t) => { const e = box.querySelector('#' + id); if (e) e.textContent = t; };
+  for (let i = 0; i < 3; i++) {
+    const x = list[i];
+    set('pvL' + i, x ? `${i + 1} ${cleanName(x.destinationName || x.towards).slice(0, 17)}` : (i === 2 ? new Date().toTimeString().slice(0, 8) : ''));
+    set('pvR' + i, x ? (secsLeft(x) < 45 ? 'Due' : Math.round(secsLeft(x) / 60) + ' min') : '');
+  }
+  const next = list[0], rem = secsLeft(next);
+  set('pvDest', cleanName(next.destinationName || next.towards).slice(0, 18));
+  const tr = box.querySelector('#pvTrain'), glow = box.querySelector('#pvGlow');
+  const win = 75;
+  glow.setAttribute('opacity', rem > win && rem < 120 ? ((120 - rem) / 45 * .9).toFixed(2) : rem <= win && rem > win - 10 ? '.9' : '0');
+  if (rem > win) { tr.style.opacity = 0; tr.style.transform = 'translate(223px,139px) scale(.06)'; return; }
+  const f = Math.min(1, Math.max(0, 1 - rem / win)), e = f * f;
+  const x = 223 + (150 - 223) * e, y = 139 + (236 - 139) * e, s = .06 + .94 * e;
+  tr.style.opacity = 1;
+  tr.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${s.toFixed(3)})`;
+}
+
 let apTimer = null;
 function renderApproach() {
   const box = $('#approach'); if (!box) return;
@@ -700,7 +830,7 @@ async function loadArrivals() {
     S.arrivals = a.filter(x => secsLeft(x) > -60).sort((x, y) => secsLeft(x) - secsLeft(y));
     S.err = ''; S.updated = Date.now();
   } catch (e) { S.err = e.message; }
-  renderBoard(); renderApproach();
+  renderBoard(); renderApproach(); renderPlatformView();
 }
 
 function renderBoard() {
@@ -737,9 +867,9 @@ function startTimers() {
   stopTimers();
   refreshTimer = setInterval(() => { if (document.hidden) return; loadArrivals(); drawVehicles(); }, 30000);
   tickTimer = setInterval(renderBoard, 10000);
-  apTimer = setInterval(tickApproach, REDUCED ? 5000 : 1000);
+  apTimer = setInterval(() => { tickApproach(); tickPlatform(); }, REDUCED ? 5000 : 1000);
 }
-function stopTimers() { clearInterval(refreshTimer); clearInterval(tickTimer); clearInterval(apTimer); }
+function stopTimers() { clearInterval(refreshTimer); clearInterval(tickTimer); clearInterval(apTimer); clearInterval(camTimer); }
 
 /* ---------- views ---------- */
 const P = () => $('#panel');
@@ -885,7 +1015,7 @@ function arrivalsView(stop, only) {
     : [{ t: tabName, fn: linesView }, { t: stop.label }];
   const lineNames = (stop.lineIds || []).map(l => l === 'hammersmith-city' ? 'Hammersmith & City' : l === 'waterloo-city' ? 'Waterloo & City' : l === 'dlr' ? 'DLR' : l === 'elizabeth' ? 'Elizabeth line' : l[0].toUpperCase() + l.slice(1)).join(' · ');
   const sub = S.tab === 'bus' ? (stop.letter ? `Stop ${esc(stop.letter)}` : '') + (stop.sms ? ` · code ${esc(stop.sms)}` : '') + (stop.towards ? ` · towards ${esc(stop.towards)}` : '') : esc(line ? line.name : lineNames);
-  P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="approach"></div><div id="board"></div>
+  P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="pview"></div><div id="approach"></div><div id="cam"></div><div id="board"></div>
     <button class="btn alt" id="planFrom" style="margin-top:12px;width:100%">Plan a journey from here</button>`;
   P().querySelector('h2').insertAdjacentHTML('afterend', `<button class="save" id="favBtn" aria-pressed="${isFav()}">${isFav() ? '★ Saved' : '☆ Save'}</button>`);
   $('#favBtn').onclick = () => { const on = toggleFav(); $('#favBtn').setAttribute('aria-pressed', on); $('#favBtn').textContent = on ? '★ Saved' : '☆ Save'; };
@@ -901,6 +1031,7 @@ function arrivalsView(stop, only) {
     for (const seg of info.lines) L.polyline(seg, { color: colorOf(l), weight: 4, opacity: .8 }).addTo(layers.route);
   }).catch(() => {});
   renderBoard(); loadArrivals(); startTimers(); drawVehicles();
+  if (S.tab === 'bus') loadCam(stop);
 }
 
 /* ---------- buses ---------- */
