@@ -37,12 +37,23 @@ h1 span{color:var(--red)}
 
 /* layout */
 main{flex:1;display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);min-height:0}
-#panel{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 16px calc(var(--tabbar) + 24px);overscroll-behavior:contain}
+#sheet{display:flex;flex-direction:column;min-height:0;border-right:.5px solid var(--line)}
+.grab{display:none}
+#panel{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 16px calc(var(--tabbar) + 24px);overscroll-behavior:contain}
 #map{min-height:0;background:var(--soft);z-index:0}
-@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:38vh minmax(0,1fr)}#map{grid-row:1}#panel{grid-row:2}}
+@media(max-width:760px){
+  header{display:none}
+  main{display:block;position:relative}
+  #map{position:absolute;inset:0}
+  #sheet{position:absolute;left:0;right:0;bottom:0;top:calc(env(safe-area-inset-top) + 12px);z-index:600;background:var(--bg);border:0;border-radius:22px 22px 0 0;box-shadow:0 -2px 24px rgba(0,0,0,.16);transition:transform .38s cubic-bezier(.2,.9,.25,1);will-change:transform}
+  #sheet.dragging{transition:none}
+  .grab{display:flex;justify-content:center;flex:none;padding:8px 0 6px;cursor:grab;touch-action:none}
+  .grab i{width:38px;height:5px;border-radius:3px;background:var(--line)}
+  #panel{padding-top:0}
+  .leaflet-top{top:env(safe-area-inset-top)}
+}
 body.mapfull main{grid-template-columns:minmax(0,1fr)}
-body.mapfull #panel{display:none}
-@media(max-width:760px){body.mapfull main{grid-template-rows:minmax(0,1fr)}}
+body.mapfull #sheet{display:none}
 
 /* tab bar */
 .tabbar{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));width:min(calc(100vw - 16px),540px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:5px;border-radius:32px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border:.5px solid var(--glass-edge);box-shadow:0 10px 30px rgba(0,0,0,.16)}
@@ -149,35 +160,15 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .vbody{display:block;line-height:0;filter:drop-shadow(0 1px 2px #0008)}
 .vmark.here .vbody{filter:drop-shadow(0 0 5px #ffd60a) drop-shadow(0 1px 2px #0008)}
 .vmark.tracked .vbody{filter:drop-shadow(0 0 7px var(--blue)) drop-shadow(0 0 2px var(--blue))}
-.vtag{position:absolute;left:29px;top:3px;background:var(--red);color:#fff;font:700 11px/16px -apple-system,system-ui,sans-serif;padding:0 6px;border-radius:8px;border:1.5px solid #fff;white-space:nowrap;box-shadow:0 1px 3px #0006}
+.vtag{position:absolute;left:27px;top:3px;background:var(--red);color:#fff;font:700 11px/16px -apple-system,system-ui,sans-serif;padding:0 6px;border-radius:8px;border:1.5px solid #fff;white-space:nowrap;box-shadow:0 1px 3px #0006}
 .vtag.hereTag{background:#111}
 .closeTip{font-weight:600}
 .ptrack{display:block;width:100%;margin-top:10px;border:0;border-radius:10px;background:var(--blue);color:#fff;font-weight:600;padding:8px 12px;min-height:38px}
 .jline{stroke-dasharray:4000;stroke-dashoffset:4000;animation:draw 1.4s ease-out forwards}
 
 /* cards */
-.appr,.pv,.closest,.jcard,.dgwrap,.track{background:var(--card);border-radius:18px}
-.appr{--vw:280px;padding:12px 14px 0;margin:10px 0;overflow:hidden}
-.appr.bus{--vw:96px}
-.aphead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px}
-.apm{font-weight:700;white-space:nowrap}
-.appr.arrived .apm{color:var(--red)}
-.aplab{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-top:4px;min-height:20px}
-.apfrom{font-size:12px;color:var(--mut);line-height:1.3}
-.apstn{flex:none;font-size:12px;font-weight:600;background:var(--soft);padding:2px 9px;border-radius:99px}
-.aptrack{position:relative;height:66px;margin:4px -14px 0;padding:0 14px;border-bottom:5px solid #5a5a5a;background:repeating-linear-gradient(90deg,transparent 0 14px,light-dark(#c7c7cc,#3a3a3c) 14px 18px) bottom/100% 4px no-repeat}
-.aptrack::after{content:"";position:absolute;right:0;bottom:0;width:44%;height:9px;background:light-dark(#d1d1d6,#48484a);border-top:3px solid #ffcc00}
-.appr.bus .aptrack{border-bottom-color:light-dark(#8e8e93,#545456);background:none}
-.appr.bus .aptrack::after{width:22%;height:6px;border-top-width:2px}
-.apveh{position:absolute;bottom:0;left:12px;line-height:0;transition:left 1s linear;z-index:1}
-.aptrackbtn{border:0;background:none;color:var(--blue);font-weight:600;font-size:14px;padding:6px 0 10px}
-.pv{padding:12px 14px;margin:10px 0}
-.pvhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px}
-.pvch{margin:0;width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
-.pvch button{flex:none;min-height:34px;padding:4px 12px;font-size:14px;background:var(--soft)}
-.pvsvg{display:block;width:100%;height:auto;margin-top:10px;border-radius:12px}
-#pvTrain{transition:transform 1s linear,opacity .4s}
-.pvnote{font-size:12px;color:var(--mut);margin:8px 2px 0}
+.chips.seg.pvch{display:flex;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.pvch button{flex:none;white-space:nowrap}
 .save{border:0;background:var(--card);border-radius:99px;padding:6px 16px;min-height:36px;font-weight:600;font-size:15px;margin:-4px 0 8px;color:var(--ink)}
 .save[aria-pressed=true]{background:#ffd60a;color:#000}
 .favs .star{font-size:20px;width:30px;text-align:center;color:#ffcc00}
@@ -188,6 +179,23 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .arrchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .arrchips span{background:var(--board);color:#fff;border-radius:8px;padding:3px 9px;font-size:14px;font-weight:600}
 .arrchips .wait{background:none;color:var(--mut);font-weight:400;padding:0}
+
+.closest,.jcard,.track{background:var(--card);border-radius:18px}
+.dm{position:relative;margin:10px 0;background:#050505;border-radius:14px;padding:12px 14px;font:700 15px/1.6 "Courier New",ui-monospace,Menlo,monospace;color:#ffa31a;text-shadow:0 0 6px rgba(255,150,0,.45);overflow:hidden;box-shadow:inset 0 0 0 2px #1c1c1c}
+.dm::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 0 52%,rgba(0,0,0,.55) 60%) 0 0/3px 3px}
+.dmrow{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;white-space:nowrap}
+.dmd{overflow:hidden}
+.dmfoot{display:block;text-align:center;margin-top:2px;font-size:14px}
+.dmfoot.flash{animation:blink 1.2s steps(2) infinite}
+.prog{margin:10px 0 4px;padding:12px 14px;background:var(--card);border-radius:16px}
+.phead{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.pmin{font-weight:700;font-variant-numeric:tabular-nums}
+.pbar{position:relative;height:6px;margin:16px 8px 12px;border-radius:3px;background:var(--soft)}
+.pfill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--c);transition:width 1s linear}
+.pveh{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:var(--c);border:3px solid var(--card);box-shadow:0 0 0 1.5px var(--c);transition:left 1s linear}
+.pend{position:absolute;right:-7px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--card);border:3.5px solid var(--ink)}
+.pfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.pfoot .link{font-size:15px;padding:2px 0}
 
 /* line diagram */
 .dg{list-style:none;margin:8px 0 0;padding:6px 0;background:var(--card);border-radius:18px}
@@ -253,6 +261,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 @keyframes shimmer{to{background-position:-200% 0}}
 @keyframes draw{to{stroke-dashoffset:0}}
 @keyframes pulse{50%{opacity:.35}}
+@keyframes blink{50%{opacity:.2}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.jline{stroke-dashoffset:0}}
 </style>
 </head>
@@ -264,7 +273,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 <div id="toast" class="toast" role="status" hidden></div>
 <div id="busy" class="busy" hidden>TfL is busy, trying again in a moment…</div>
 <main>
-  <section id="panel" aria-live="polite"><p class="note">Loading…</p></section>
+  <section id="sheet"><div class="grab" aria-label="Drag to resize"><i></i></div><div id="panel" aria-live="polite"><p class="note">Loading…</p></div></section>
   <div id="map" role="region" aria-label="Map"></div>
 </main>
 <nav class="tabbar" role="tablist" aria-label="Sections">
@@ -277,7 +286,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 <dialog id="keyDlg">
   <form method="dialog" id="keyForm">
     <h2 style="font-size:22px">TfL API key</h2>
-    <p class="note">You don't need this. The app works without a key. Only add one if the app keeps saying TfL is very busy: a free key from TfL's API portal gives the app its own allowance. It is kept only on this phone.</p>
+    <p class="note">Optional. Only needed if TfL keeps saying it's busy. Stays on this phone.</p>
     <input id="keyIn" autocomplete="off" placeholder="app_key">
     <p class="note" id="ver"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn alt" value="cancel">Cancel</button><button class="btn" value="ok">Save</button></div>
@@ -297,7 +306,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '1.1 (14)';
+const APP_VERSION = '1.2 (15)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -403,13 +412,14 @@ const MapBtns = L.Control.extend({ options: { position: 'topright' }, onAdd() {
   return d;
 } });
 new MapBtns().addTo(map);
+const isFull = () => phone() ? sheet.dataset.at === 'peek' : document.body.classList.contains('mapfull');
 const setFull = on => {
-  document.body.classList.toggle('mapfull', on);
+  if (phone()) setSheet(on ? 'peek' : 'half');
+  else { document.body.classList.toggle('mapfull', on); setTimeout(() => map.invalidateSize(), 60); }
   $('#fullBtn').innerHTML = on ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
   $('#fullBtn').setAttribute('aria-label', on ? 'Show list' : 'Full map');
-  setTimeout(() => map.invalidateSize(), 60);
 };
-$('#fullBtn').onclick = () => setFull(!document.body.classList.contains('mapfull'));
+$('#fullBtn').onclick = () => setFull(!isFull());
 let meMarker = null, watchId = null;
 function placeMe(ll) {
   S.me = ll;
@@ -439,11 +449,75 @@ $('#meBtn').onclick = async () => {
     const ll = await locate();
     b.classList.remove('wait'); b.classList.add('live');
     if (S.tab === 'bus') nearStops(ll, true);
-    else if (S.tab === 'plan') { PJ.from = { label: 'My location', me: true }; if ($('#pf')) $('#pf').value = 'My location'; map.setView(ll, 16); }
+    else if (S.tab === 'plan') { PJ.from = { label: 'My location', me: true }; if ($('#pf')) $('#pf').value = 'My location'; focusMap(ll, 16); }
     else nearStations(ll);
   } catch (e) { b.classList.remove('wait', 'live'); toast(e.message); }
 };
 const layers = { route: L.layerGroup().addTo(map), stops: L.layerGroup().addTo(map), veh: L.layerGroup().addTo(map), me: L.layerGroup().addTo(map) };
+/* ---------- bottom sheet (phones): the map fills the screen, the list slides over it ---------- */
+const sheet = $('#sheet');
+const phone = () => matchMedia('(max-width: 760px)').matches;
+const sheetH = () => sheet.getBoundingClientRect().height;
+let sheetY = null;
+function detents() {
+  const h = sheetH();
+  return { full: 0, half: Math.round(h * .46), peek: Math.max(0, h - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tabbar')) || 80) - 118) };
+}
+function setSheet(name) {
+  if (!phone()) return;
+  sheetY = detents()[name] ?? detents().half;
+  sheet.style.transform = `translateY(${sheetY}px)`;
+  sheet.dataset.at = name;
+}
+// how much of the map the sheet covers, so things we zoom to aren't hidden under it
+function mapCover() {
+  if (!phone()) return 0;
+  const h = sheetH(), y = Math.max(sheetY ?? detents().half, detents().half);
+  return Math.max(0, h - y);
+}
+function focusMap(ll, zoom) {
+  const z = zoom ?? map.getZoom();
+  const pt = map.project(ll, z).add([0, mapCover() / 2]);
+  map.setView(map.unproject(pt, z), z, { animate: !REDUCED });
+}
+const fitBoundsRaw = map.fitBounds.bind(map);
+map.fitBounds = (b, o = {}) => {
+  const pad = o.padding || [20, 20], tl = o.paddingTopLeft || pad, br = o.paddingBottomRight || pad;
+  return fitBoundsRaw(b, { ...o, padding: undefined, paddingTopLeft: tl, paddingBottomRight: [br[0], br[1] + mapCover()] });
+};
+(() => {
+  let startY = 0, startSheet = 0, lastY = 0, lastT = 0, vel = 0, drag = false, moved = false;
+  const down = e => {
+    if (!phone()) return;
+    const onGrab = e.target.closest('.grab');
+    const atTop = $('#panel').scrollTop <= 0 && e.clientY - sheet.getBoundingClientRect().top < 64;
+    if (!onGrab && !atTop) return;
+    drag = true; moved = false; startY = lastY = e.clientY; lastT = performance.now(); startSheet = sheetY ?? detents().half; vel = 0;
+    sheet.classList.add('dragging');
+  };
+  const move = e => {
+    if (!drag) return;
+    if (Math.abs(e.clientY - startY) > 4) moved = true;
+    const y = Math.min(detents().peek, Math.max(0, startSheet + e.clientY - startY));
+    const now = performance.now(); vel = (e.clientY - lastY) / Math.max(1, now - lastT); lastY = e.clientY; lastT = now;
+    sheetY = y; sheet.style.transform = `translateY(${y}px)`;
+  };
+  const up = () => {
+    if (!drag) return;
+    drag = false; sheet.classList.remove('dragging');
+    const d = detents(), target = sheetY + vel * 180;
+    const name = Object.entries(d).sort((a, b) => Math.abs(a[1] - target) - Math.abs(b[1] - target))[0][0];
+    setSheet(name);
+  };
+  sheet.addEventListener('pointerdown', down);
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  sheet.querySelector('.grab').addEventListener('click', () => !moved && setSheet(sheet.dataset.at === 'full' ? 'half' : 'full'));
+  addEventListener('resize', () => setSheet(sheet.dataset.at || 'half'));
+  setSheet('half');
+})();
+
 const clearMap = () => { layers.route.clearLayers(); layers.stops.clearLayers(); layers.veh.clearLayers(); VEH.clear(); };
 setTimeout(() => map.invalidateSize(), 200);
 addEventListener('resize', () => map.invalidateSize());
@@ -555,23 +629,12 @@ function alongPath(seg, s) {
   return { ll: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], deg };
 }
 
-// a small train seen from above, front at the top; turned to face the way it's going
-const trainTop = (front, stripe) => `<svg viewBox="0 0 14 40" width="14" height="40" aria-hidden="true">
-  <rect x="1.5" y="3" width="11" height="35.5" rx="3.5" fill="#f4f4f4" stroke="#111" stroke-width="1.2"/>
-  <path d="M1.5 10V7a5.5 5.5 0 0 1 5.5-5.5h0A5.5 5.5 0 0 1 12.5 7v3z" fill="${front}" stroke="#111" stroke-width="1.2"/>
-  <rect x="5.6" y="11" width="2.8" height="26.5" fill="${stripe}"/>
-  <path d="M1.5 20.5h11M1.5 29.5h11" stroke="#111" stroke-width=".9"/></svg>`;
-const busTop = `<svg viewBox="0 0 14 32" width="14" height="32" aria-hidden="true">
-  <rect x="1.5" y="1.5" width="11" height="29" rx="3" fill="#e1251b" stroke="#111" stroke-width="1.2"/>
-  <rect x="3.5" y="3.5" width="7" height="4" rx="1.2" fill="#1d2530"/></svg>`;
-const isTubeLine = id => ['bakerloo', 'central', 'circle', 'district', 'hammersmith-city', 'jubilee', 'metropolitan', 'northern', 'piccadilly', 'victoria', 'waterloo-city'].includes(id);
-
+// a dot in the line's colour with an arrow pointing the way it's going
 function vehIcon(v) {
-  const isBus = v.bus, here = v.here;
-  const body = isBus ? busTop : trainTop(isTubeLine(v.lineId) ? '#d6262f' : colorOf(v.lineId), colorOf(v.lineId));
-  const tag = isBus ? `<span class="vtag">${esc(v.a.lineName)}</span>` : here ? `<span class="vtag hereTag">${esc(fmtMins(v.a))}</span>` : '';
+  const color = v.bus ? '#e1251b' : colorOf(v.lineId), here = v.here;
+  const tag = v.bus ? `<span class="vtag">${esc(v.a.lineName)}</span>` : here ? `<span class="vtag hereTag">${esc(fmtMins(v.a))}</span>` : '';
   return L.divIcon({ className: '', iconSize: [40, 40], iconAnchor: [20, 20],
-    html: `<div class="vmark${here ? ' here' : ''}${S.tracking?.key === v.key ? ' tracked' : ''}"><span class="vbody">${body}</span>${tag}</div>` });
+    html: `<div class="vmark${here ? ' here' : ''}${S.tracking?.key === v.key ? ' tracked' : ''}"><span class="vbody"><svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="9" fill="${color}" stroke="#fff" stroke-width="2.2"/><path d="M11 5.4l4.2 7.8-4.2-2.1-4.2 2.1z" fill="#fff"/></svg></span>${tag}</div>` });
 }
 function vehPopup(v) {
   const d = document.createElement('div');
@@ -656,212 +719,67 @@ async function drawVehicles() {
   for (const [k, v] of VEH) if (!seen.has(k)) { layers.veh.removeLayer(v.m); VEH.delete(k); }
   vehFrame(); startVehAnim();
   const n = VEH.size;
-  const vc = $('#vehCount'); if (vc) vc.textContent = n ? `${n} ${isBus ? 'buses' : 'trains'} on the map, moving live (positions worked out from arrival times)` : '';
+  const vc = $('#vehCount'); if (vc) vc.textContent = n ? `${n} ${isBus ? 'buses' : 'trains'} running` : '';
 }
 
-/* ---------- "coming into the station": a side view of the next train or bus ---------- */
-const trainSide = (front, band) => `<svg viewBox="0 0 200 48" width="150" height="36" aria-hidden="true">
-  <rect x="2" y="4" width="194" height="36" rx="5" fill="#f4f4f4" stroke="#222" stroke-width="1.5"/>
-  <rect x="2" y="4" width="160" height="4" fill="${band}"/>
-  <rect x="2" y="31" width="160" height="9" fill="#1d3f9e"/>
-  ${[12, 50, 96, 134].map(x => `<rect x="${x}" y="12" width="24" height="12" rx="2" fill="#26303b"/>`).join('')}
-  ${[38, 82, 122].map(x => `<rect x="${x}" y="9" width="10" height="31" fill="${front}" stroke="#222" stroke-width="1"/><rect x="${x + 2}" y="13" width="6" height="9" rx="1" fill="#26303b"/>`).join('')}
-  <path d="M162 4h26a8 8 0 0 1 8 8v28h-34z" fill="${front}" stroke="#222" stroke-width="1.5"/>
-  <rect x="168" y="11" width="22" height="14" rx="3" fill="#26303b"/>
-  <circle cx="191" cy="32" r="2.6" fill="#ffe7a0"/>
-  ${[22, 40, 142, 160].map(x => `<circle cx="${x}" cy="43" r="3.5" fill="#222"/>`).join('')}</svg>`;
-const busSide = route => `<svg viewBox="0 0 120 74" width="96" height="59" aria-hidden="true">
-  <rect x="3" y="3" width="114" height="62" rx="9" fill="#e1251b" stroke="#222" stroke-width="1.5"/>
-  ${[10, 34, 58, 82].map(x => `<rect x="${x}" y="10" width="20" height="14" rx="2" fill="#26303b"/><rect x="${x}" y="33" width="20" height="14" rx="2" fill="#26303b"/>`).join('')}
-  <rect x="104" y="10" width="11" height="37" rx="2" fill="#26303b"/>
-  <rect x="86" y="49" width="12" height="16" fill="#26303b"/>
-  <rect x="100" y="4" width="16" height="5" fill="#111"/><text x="108" y="8.4" font-size="5" font-weight="700" fill="#ffcc33" text-anchor="middle" font-family="sans-serif">${esc(route)}</text>
-  <circle cx="24" cy="66" r="7" fill="#222"/><circle cx="94" cy="66" r="7" fill="#222"/></svg>`;
-
-/* a train seen from the side, front on the right. Deep-tube lines get the rounded tube
-   profile with paired doors; sub-surface lines get squarer cars with single-leaf doors
-   like the old D stock; Overground, Elizabeth line and DLR get their own door colours. */
-const DEEP_TUBE = ['bakerloo', 'central', 'jubilee', 'northern', 'piccadilly', 'victoria', 'waterloo-city'];
-const OVERGROUND = ['liberty', 'lioness', 'mildmay', 'suffragette', 'weaver', 'windrush', 'london-overground'];
-function trainArt(lineId, dest) {
-  const tube = isTubeLine(lineId), deep = DEEP_TUBE.includes(lineId), single = tube && !deep;
-  const door = tube ? '#d4222b' : OVERGROUND.includes(lineId) ? '#ee7c0e' : colorOf(lineId);
-  const skirt = tube || OVERGROUND.includes(lineId) ? '#1b3e93' : '#454a52';
-  const g = 'ta' + lineId.replace(/\W/g, '');
-  const top = deep ? 12 : 8, R = deep ? 20 : 7, bot = 64;
-  const glass = (x, y, w, h, r = 3) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="url(#${g}w)" stroke="#7d8792" stroke-width=".9"/><path d="M${x + w * .55} ${y + 1.5}l${-w * .3} ${h - 3}h${w * .12}l${w * .3} ${-(h - 3)}z" fill="#fff" opacity=".13"/>`;
-  const doorAt = (x) => single
-    ? `<rect x="${x - 1}" y="${top + 5}" width="24" height="${bot - top - 6}" rx="1.5" fill="#b9bfc6" opacity=".5"/>
-       <rect x="${x}" y="${top + 5}" width="21" height="${bot - top - 5}" rx="1.5" fill="url(#${g}d)" stroke="#5c1015" stroke-width=".9"/>
-       ${glass(x + 4, top + 10, 13, 18, 2)}<rect x="${x + 16}" y="${top + 32}" width="2" height="9" rx="1" fill="#e9e9e9"/>`
-    : `<rect x="${x}" y="${top + 5}" width="25" height="${bot - top - 5}" rx="${deep ? 4 : 1.5}" fill="url(#${g}d)" stroke="#5c1015" stroke-width=".9"/>
-       <path d="M${x + 12.5} ${top + 5}v${bot - top - 5}" stroke="#3a0a0d" stroke-width="1.1"/>
-       ${glass(x + 3, top + 11, 7.5, 17, 1.6)}${glass(x + 14.5, top + 11, 7.5, 17, 1.6)}`;
-  const windows = (a, b) => {
-    let out = '', w = b - a - 8;
-    if (w < 10) return '';
-    const n = Math.max(1, Math.round(w / 34)), pw = (w - (n - 1) * 4) / n;
-    for (let i = 0; i < n; i++) out += glass(a + 4 + i * (pw + 4), top + 11, pw, 21);
-    return out;
-  };
-  const bogie = cx => `<rect x="${cx - 18}" y="${bot + 1}" width="36" height="6" rx="2" fill="#2a2d31"/>
-    ${[cx - 10, cx + 10].map(wx => `<circle cx="${wx}" cy="${bot + 7}" r="5.2" fill="#18191b"/><circle cx="${wx}" cy="${bot + 7}" r="1.8" fill="#8b9097"/>`).join('')}`;
-  const car = (x, len, cab) => {
-    const end = cab ? len - 32 : len;               // passenger part of the car
-    const doors = (deep ? [.17, .5, .83] : [.2, .52, .84]).map(f => x + end * f - 12);
-    const body = cab
-      ? `M${x} ${bot}V${top + R}Q${x} ${top} ${x + R} ${top}H${x + len - 30}C${x + len - 10} ${top} ${x + len} ${top + 16} ${x + len} ${top + 34}V${bot}Z`
-      : `M${x} ${bot}V${top + R}Q${x} ${top} ${x + R} ${top}H${x + len - R}Q${x + len} ${top} ${x + len} ${top + R}V${bot}Z`;
-    let s = `<path d="${body}" fill="url(#${g}b)" stroke="#3a3f45" stroke-width="1"/>`;
-    s += `<path d="M${x + (deep ? 6 : 2)} ${top + 3}H${x + len - (cab ? 30 : 6)}" stroke="#fff" stroke-width="1.4" opacity=".8"/>`;
-    s += `<rect x="${x + .5}" y="${bot - 10}" width="${len - 1}" height="10" fill="${skirt}"/>`;
-    let last = x;
-    for (const d of doors) { s += windows(last, d); s += doorAt(d); last = d + (single ? 21 : 25); }
-    s += windows(last, x + end - 2);
-    if (cab) {
-      const cx = x + len - 32;
-      s += `<path d="M${cx} ${bot}V${top}H${x + len - 30}C${x + len - 10} ${top} ${x + len} ${top + 16} ${x + len} ${top + 34}V${bot}Z" fill="url(#${g}d)" stroke="#5c1015" stroke-width="1"/>`;
-      s += `<path d="M${cx + 7} ${top + 8}H${x + len - 18}C${x + len - 8} ${top + 9} ${x + len - 3} ${top + 17} ${x + len - 2} ${top + 28}H${cx + 7}Z" fill="url(#${g}w)" stroke="#7d8792" stroke-width=".9"/>`;
-      s += `<rect x="${cx - 44}" y="${top + 1.5}" width="40" height="7" rx="1" fill="#111"/><text x="${cx - 24}" y="${top + 6.8}" font-size="5.2" font-family="-apple-system,system-ui,sans-serif" font-weight="700" fill="#ffb43a" text-anchor="middle">${esc(String(dest || '').slice(0, 14))}</text>`;
-      s += `<circle cx="${x + len - 6}" cy="${bot - 16}" r="2.6" fill="#fff4c8"/><circle cx="${x + len - 6}" cy="${bot - 16}" r="5" fill="#fff4c8" opacity=".25"/>`;
-      s += `<rect x="${x + len - 2}" y="${bot - 2}" width="5" height="5" rx="1" fill="#2a2d31"/>`;
-    }
-    s += `<rect x="${x + 44}" y="${bot}" width="${len - 88}" height="5" rx="1" fill="#33373c"/>`;
-    s += bogie(x + 26) + bogie(x + len - 26);
-    return s;
-  };
-  return `<svg viewBox="0 0 404 78" width="280" height="54" aria-hidden="true">
-  <defs>
-    <linearGradient id="${g}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#eceff2"/><stop offset="1" stop-color="#c5cbd2"/></linearGradient>
-    <linearGradient id="${g}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${door}"/><stop offset="1" stop-color="${door}" stop-opacity=".78"/></linearGradient>
-    <linearGradient id="${g}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d4c5c"/><stop offset="1" stop-color="#121820"/></linearGradient>
-  </defs>
-  <rect x="190" y="${top + 12}" width="12" height="${bot - top - 18}" fill="#2a2d31"/>
-  ${car(2, 190, false)}${car(200, 200, true)}</svg>`;
-}
-
-/* ---------- platform view: a drawing of the platform, from live arrival times ---------- */
+/* ---------- platform departure board (Underground and trains) ---------- */
 let pvPlat = null;
 const platLabel = p => /^\w{1,3}$/.test(p || '') ? 'Platform ' + p : (p || 'Platform');
-function platformSvg(lid, station) {
-  const front = isTubeLine(lid) ? '#d4222b' : OVERGROUND.includes(lid) ? '#ee7c0e' : colorOf(lid);
-  const skirt = isTubeLine(lid) || OVERGROUND.includes(lid) ? '#1b3e93' : '#454a52';
-  return `<svg class="pvsvg" viewBox="0 0 360 232" role="img" aria-label="Drawing of the platform with the next train">
-  <defs>
-    <linearGradient id="pvWallL" x1="0" x2="1"><stop offset="0" stop-color="#e8dec2"/><stop offset="1" stop-color="#8f8670"/></linearGradient>
-    <linearGradient id="pvWallR" x1="1" x2="0"><stop offset="0" stop-color="#e8dec2"/><stop offset="1" stop-color="#8f8670"/></linearGradient>
-    <linearGradient id="pvFloor" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8d8f93"/><stop offset="1" stop-color="#55585c"/></linearGradient>
-    <linearGradient id="pvRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${front}"/><stop offset="1" stop-color="${front}" stop-opacity=".8"/></linearGradient>
-    <linearGradient id="pvGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d4c5c"/><stop offset="1" stop-color="#10161d"/></linearGradient>
-    <radialGradient id="pvGlowG"><stop offset="0" stop-color="#fff6cf" stop-opacity=".9"/><stop offset="1" stop-color="#fff6cf" stop-opacity="0"/></radialGradient>
-    <clipPath id="pvClip"><rect width="360" height="232" rx="10"/></clipPath>
-  </defs>
-  <g clip-path="url(#pvClip)">
-    <rect width="360" height="232" fill="#1a1b1e"/>
-    <path d="M0 22L191 104V139L0 196Z" fill="url(#pvWallL)"/>
-    <path d="M360 22L255 104V139L360 158Z" fill="url(#pvWallR)"/>
-    ${[50, 80, 110, 140, 170].map(y => `<path d="M0 ${y}L191 ${104 + (y - 22) * 35 / 174}" stroke="#000" stroke-opacity=".12"/>`).join('')}
-    ${[40, 70, 100, 130].map(y => `<path d="M360 ${y}L255 ${104 + (y - 22) * 35 / 136}" stroke="#000" stroke-opacity=".12"/>`).join('')}
-    <path d="M60 0L205 96M300 0L243 96" stroke="#fffbe8" stroke-width="3" stroke-opacity=".55"/>
-    <path d="M191 139V112A32 32 0 0 1 255 112V139Z" fill="#030303" stroke="#cfc6aa" stroke-width="3"/>
-    <ellipse id="pvGlow" cx="223" cy="128" rx="22" ry="14" fill="url(#pvGlowG)" opacity="0"/>
-    <path d="M0 196L191 139H232L176 232H0Z" fill="#26221f"/>
-    ${[150, 160, 172, 186, 202, 220].map(y => { const k = (232 - y) / 93; return `<path d="M${(40 + k * 167 - 6).toFixed(1)} ${y}H${(128 + k * 96 + 6).toFixed(1)}" stroke="#4a4038" stroke-width="${(1 + (y - 139) / 40).toFixed(1)}"/>`; }).join('')}
-    <path d="M40 232L207 139M128 232L224 139" stroke="#a9a9a9" stroke-width="2.2"/>
-    <path d="M232 139H255L360 158V232H176Z" fill="url(#pvFloor)"/>
-    <path d="M232 139H235.5L184 232H176Z" fill="#f2c200"/>
-    <path d="M238 139H239.5L197 232H193Z" fill="#fff" opacity=".7"/>
-    <rect x="268" y="42" width="84" height="20" rx="2" fill="#1b3e93"/>
-    <text x="310" y="55.5" font-size="8.5" font-weight="700" fill="#fff" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif">${esc(String(station).slice(0, 18))}</text>
-    <g id="pvTrain" style="opacity:0">
-      <path d="M-62 0V-86Q-62 -120 -30 -120H30Q62 -120 62 -86V0Z" fill="url(#pvRed)" stroke="#2a0a0c" stroke-width="2"/>
-      <rect x="-50" y="-114" width="100" height="12" rx="2" fill="#0b0b0b"/>
-      <text id="pvDest" x="0" y="-105" font-size="8" font-weight="700" fill="#ffb43a" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif"></text>
-      <path d="M-50 -96H-15V-58H-52V-92Q-52 -96 -50 -96Z" fill="url(#pvGlass)" stroke="#7d8792"/>
-      <path d="M15 -96H50Q52 -96 52 -92V-58H15Z" fill="url(#pvGlass)" stroke="#7d8792"/>
-      <rect x="-12" y="-99" width="24" height="92" rx="2" fill="${front}" stroke="#2a0a0c" filter="brightness(.85)"/>
-      <rect x="-8" y="-93" width="16" height="26" rx="2" fill="url(#pvGlass)"/>
-      ${[-42, 42].map(x => `<circle cx="${x}" cy="-30" r="14" fill="url(#pvGlowG)"/><circle cx="${x}" cy="-30" r="5.5" fill="#fffbe6"/>`).join('')}
-      <rect x="-62" y="-13" width="124" height="13" fill="${skirt}"/>
-      <rect x="-18" y="-7" width="36" height="9" rx="2" fill="#222"/>
-    </g>
-    <path d="M70 0V14M190 0V14" stroke="#333" stroke-width="2"/>
-    <rect x="40" y="14" width="180" height="52" rx="3" fill="#050505" stroke="#3a3a3a" stroke-width="2"/>
-    ${[0, 1, 2].map(i => `<text id="pvL${i}" x="48" y="${29 + i * 13}" font-size="9.5" fill="#ffb43a" font-family="ui-monospace,Menlo,monospace"></text><text id="pvR${i}" x="212" y="${29 + i * 13}" font-size="9.5" fill="#ffb43a" text-anchor="end" font-family="ui-monospace,Menlo,monospace"></text>`).join('')}
-  </g></svg>`;
-}
+const platShort = p => platLabel(p).replace(/\s*-\s*Platform\s*/i, ' · ');
 function renderPlatformView() {
   const box = $('#pview'); if (!box) return;
   const a = S.arrivals || [];
   if (S.tab === 'bus' || !a.length) { box.innerHTML = ''; box._list = null; return; }
-  const plats = [...new Set(a.map(x => x.platformName || 'Platform'))];
-  if (!plats.includes(pvPlat)) pvPlat = plats[0];
+  const plats = [...new Set(a.map(x => x.platformName || 'Platform'))].sort();
+  if (!plats.includes(pvPlat)) pvPlat = (a[0].platformName || 'Platform');
   const list = a.filter(x => (x.platformName || 'Platform') === pvPlat);
-  box.innerHTML = `<div class="pv">
-    <div class="pvhead"><b>Platform view</b>${plats.length > 1 ? `<div class="chips pvch">${plats.slice(0, 4).map(p => `<button type="button" data-p="${esc(p)}" aria-pressed="${p === pvPlat}">${esc(platLabel(p))}</button>`).join('')}</div>` : `<span>${esc(platLabel(pvPlat))}</span>`}</div>
-    ${platformSvg(list[0].lineId, S.stop.label)}
-    <p class="pvnote">A drawing made from live arrival times, not a camera.</p></div>`;
+  box.innerHTML = (plats.length > 1 ? `<div class="chips seg pvch">${plats.slice(0, 4).map(p => `<button type="button" data-p="${esc(p)}" aria-pressed="${p === pvPlat}">${esc(platShort(p))}</button>`).join('')}</div>` : '') +
+    `<div class="dm" role="img" aria-label="Departure board for ${esc(platLabel(pvPlat))}">
+      ${[0, 1, 2].map(i => `<div class="dmrow"><span class="dmn">${i + 1}</span><span class="dmd" id="dmD${i}"></span><span class="dmt" id="dmT${i}"></span></div>`).join('')}
+      <div class="dmrow dmfoot" id="dmF"></div></div>`;
   box.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { pvPlat = b.dataset.p; renderPlatformView(); });
   box._list = list;
   tickPlatform();
 }
 function tickPlatform() {
   const box = $('#pview'); const list = box?._list; if (!list?.length) return;
-  const set = (id, t) => { const e = box.querySelector('#' + id); if (e) e.textContent = t; };
   for (let i = 0; i < 3; i++) {
-    const x = list[i];
-    set('pvL' + i, x ? `${i + 1} ${cleanName(x.destinationName || x.towards).slice(0, 17)}` : (i === 2 ? new Date().toTimeString().slice(0, 8) : ''));
-    set('pvR' + i, x ? (secsLeft(x) < 45 ? 'Due' : Math.round(secsLeft(x) / 60) + ' min') : '');
+    const x = list[i], d = box.querySelector('#dmD' + i), t = box.querySelector('#dmT' + i); if (!d) return;
+    d.textContent = x ? cleanName(x.destinationName || x.towards) : '';
+    t.textContent = x ? (secsLeft(x) < 45 ? 'Due' : Math.round(secsLeft(x) / 60) + ' min') : '';
+    box.querySelector('.dmrow:nth-child(' + (i + 1) + ') .dmn').style.visibility = x ? '' : 'hidden';
   }
-  const next = list[0], rem = secsLeft(next);
-  set('pvDest', cleanName(next.destinationName || next.towards).slice(0, 18));
-  const tr = box.querySelector('#pvTrain'), glow = box.querySelector('#pvGlow');
-  const win = 75;
-  glow.setAttribute('opacity', rem > win && rem < 120 ? ((120 - rem) / 45 * .9).toFixed(2) : rem <= win && rem > win - 10 ? '.9' : '0');
-  if (rem > win) { tr.style.opacity = 0; tr.style.transform = 'translate(223px,139px) scale(.06)'; return; }
-  const f = Math.min(1, Math.max(0, 1 - rem / win)), e = f * f;
-  const x = 223 + (150 - 223) * e, y = 139 + (236 - 139) * e, s = .06 + .94 * e;
-  tr.style.opacity = 1;
-  tr.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${s.toFixed(3)})`;
+  const rem = secsLeft(list[0]), f = box.querySelector('#dmF');
+  const msg = rem <= 40 ? '*** STAND BACK  TRAIN APPROACHING ***' : new Date().toTimeString().slice(0, 8);
+  if (f.textContent !== msg) { f.textContent = msg; f.classList.toggle('flash', rem <= 40); }
 }
 
+/* ---------- the next arrival, as a line from where it is to your stop ---------- */
 let apTimer = null;
 function renderApproach() {
   const box = $('#approach'); if (!box) return;
-  const a = S.arrivals || [];
-  let pick = [];
-  if (S.tab === 'bus') pick = a.slice(0, 2);
-  else { const seenP = new Set(); for (const x of a) { const p = x.platformName || ''; if (!seenP.has(p)) { seenP.add(p); pick.push(x); } if (pick.length === 2) break; } }
-  if (!pick.length) { box.innerHTML = ''; return; }
-  box.innerHTML = pick.map((x, i) => {
-    const isBus = S.tab === 'bus', lid = x.lineId;
-    const art = isBus ? busSide(x.lineName) : trainArt(lid, cleanName(x.destinationName || x.towards));
-    const plat = isBus ? (S.stop.letter ? 'Stop ' + S.stop.letter : 'The stop') : (/^\w{1,3}$/.test(x.platformName || '') ? 'Platform ' + x.platformName : x.platformName || 'Platform');
-    return `<div class="appr${isBus ? ' bus' : ''}" data-k="${i}">
-      <div class="aphead"><span><b>${esc(isBus ? x.lineName : lineName(lid))}</b> to ${esc(cleanName(x.destinationName || x.towards))}</span><span class="apm"></span></div>
-      <div class="aplab"><span class="apfrom"></span><span class="apstn">${esc(plat)}</span></div>
-      <div class="aptrack"><div class="apveh">${art}</div></div>
-      <button class="aptrackbtn" type="button" data-tk="${i}">Track this ${isBus ? 'bus' : 'train'}</button></div>`;
-  }).join('');
-  box._pick = pick;
-  box.querySelectorAll('[data-tk]').forEach(b => b.onclick = () => {
-    const x = pick[+b.dataset.tk];
+  const x = (S.arrivals || [])[0];
+  if (!x) { box.innerHTML = ''; box._x = null; return; }
+  const isBus = S.tab === 'bus';
+  const color = isBus ? '#e1251b' : colorOf(x.lineId);
+  box.innerHTML = `<div class="prog" style="--c:${color}">
+      <div class="phead"><span><b>${esc(isBus ? x.lineName : lineName(x.lineId))}</b> to ${esc(cleanName(x.destinationName || x.towards))}</span><span class="pmin"></span></div>
+      <div class="pbar"><span class="pfill"></span><span class="pveh"></span><span class="pend"></span></div>
+      <div class="pfoot"><span class="pfrom"></span><button class="link" type="button" id="pTrack">Track</button></div></div>`;
+  box._x = x;
+  $('#pTrack').onclick = () => {
     for (const [k, v] of VEH) if (String(v.lineId) === String(x.lineId).toLowerCase() && v.a.vehicleId === x.vehicleId) return trackVehicle(k);
-    toast(S.tab === 'bus' && !S.line ? 'Open the route to follow this bus on the map.' : 'Still finding it on the map. Try again in a moment.');
-  });
+    toast(isBus && !S.line ? 'Open the route to follow this bus.' : 'Still finding it. Try again in a moment.');
+  };
   tickApproach();
 }
 function tickApproach() {
-  const box = $('#approach'); if (!box?._pick) return;
-  box.querySelectorAll('.appr').forEach(el => {
-    const x = box._pick[+el.dataset.k]; if (!x) return;
-    const rem = secsLeft(x), win = S.tab === 'bus' ? 240 : 150;
-    const f = 1 - Math.max(0, Math.min(1, rem / win));
-    el.querySelector('.apveh').style.left = `calc(12px + (100% - var(--vw) - 24px) * ${f.toFixed(3)})`;
-    el.querySelector('.apm').textContent = rem <= 20 ? (S.tab === 'bus' ? 'At the stop' : 'At the platform') : rem < 60 ? 'Arriving' : Math.round(rem / 60) + ' min';
-    el.querySelector('.apfrom').textContent = rem > win ? 'On its way' : (x.currentLocation || '');
-    el.classList.toggle('arrived', rem <= 20);
-  });
+  const box = $('#approach'), x = box?._x; if (!x) return;
+  const rem = secsLeft(x), win = S.tab === 'bus' ? 300 : 180;
+  const f = 1 - Math.max(0, Math.min(1, rem / win));
+  box.querySelector('.pveh').style.left = box.querySelector('.pfill').style.width = (f * 100).toFixed(1) + '%';
+  box.querySelector('.pmin').textContent = rem <= 20 ? 'Here' : rem < 60 ? 'Due' : Math.round(rem / 60) + ' min';
+  box.querySelector('.pfrom').textContent = x.currentLocation || (rem > win ? 'On its way' : '');
 }
 
 /* ---------- arrivals ---------- */
@@ -896,7 +814,7 @@ async function loadArrivals() {
 function renderBoard() {
   const el = $('#board'); if (!el) return;
   const color = S.line ? colorOf(S.line.id) : S.stop?.lineIds?.length ? colorOf(S.stop.lineIds[0]) : '#E1251B';
-  const only = S.tab === 'bus' && S.busOnly ? `<p class="note">Showing route ${esc(S.busOnly.toUpperCase())} only · <button class="link" id="allR">Show all routes</button></p>` : '';
+  const only = S.tab === 'bus' && S.busOnly ? `<p class="note">Route ${esc(S.busOnly.toUpperCase())} only · <button class="link" id="allR">Show all</button></p>` : '';
   if (S.err) { el.innerHTML = failHtml(S.err); return; }
   if (!S.updated) { el.innerHTML = '<p class="note">Fetching arrivals…</p>'; return; }
   const a = S.arrivals;
@@ -917,7 +835,7 @@ function renderBoard() {
         <span class="mins">${alerts.has(x.id || x.vehicleId) ? '<span class="bell">Alert on</span>' : ''}${minsCell(x)}</span></div>`).join('') + '</div>').join('');
   }
   const ago = Math.round((Date.now() - S.updated) / 1000);
-  el.innerHTML = only + (NATIVE && a.length ? '<p class="note">Tap a time to get a notification 2 minutes before it arrives.</p>' : '') + html + `<div class="meta"><span>Updated ${ago < 5 ? 'just now' : ago + 's ago'} · refreshes every 30s</span><button class="btn alt" id="refresh" style="min-height:36px">Refresh</button></div>`;
+  el.innerHTML = only + (NATIVE && a.length ? '<p class="note">Tap a time to set an alert.</p>' : '') + html + `<div class="meta"><span>Updated ${new Date(S.updated).toTimeString().slice(0, 5)}</span><button class="btn alt" id="refresh" style="min-height:36px">Refresh</button></div>`;
   $('#refresh').onclick = () => { S.updated = 0; renderBoard(); loadArrivals(); drawVehicles(); };
   if ($('#allR')) $('#allR').onclick = () => { S.busOnly = null; S.updated = 0; renderBoard(); loadArrivals(); };
   if (NATIVE) el.querySelectorAll('.row[data-a]').forEach(r => r.onclick = () => setAlert(S.arrivals[+r.dataset.a]));
@@ -934,7 +852,7 @@ function stopTimers() { clearInterval(refreshTimer); clearInterval(tickTimer); c
 /* ---------- views ---------- */
 const P = () => $('#panel');
 function crumb(items) {
-  return '<div class="crumb">' + items.map((it, i) => it.fn ? `<button data-c="${i}">${esc(it.t)}</button> ›` : `<span>${esc(it.t)}</span>`).join(' ') + '</div>';
+  return '<div class="crumb">' + items.map((it, i) => it.fn ? `<button data-c="${i}">${esc(it.t)}</button>` : `<span>${esc(it.t)}</span>`).join('') + '</div>';
 }
 function bindCrumb(items) { P().querySelectorAll('[data-c]').forEach(b => b.onclick = () => items[+b.dataset.c].fn()); }
 
@@ -953,9 +871,9 @@ async function linesView() {
   const modes = isTube ? 'tube' : S.railMode;
   const chips = isTube ? '' : '<div class="chips">' + RAIL_MODES.map(m => `<button data-m="${m.id}" aria-pressed="${m.id === S.railMode}">${m.name}</button>`).join('') + '</div>';
   P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2>${favsHtml(S.tab)}
-    <form class="search" id="stForm"><input id="sq" placeholder="Type a station, e.g. ${isTube ? 'Wanstead' : 'Stratford'}" aria-label="Type a station" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button></form>
+    <form class="search" id="stForm"><input id="sq" placeholder="Station" aria-label="Station" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button></form>
     <ul class="list" id="stRes"></ul>
-    <p class="note">The map shows every Underground station: tap one for its trains. Use Full map to see it bigger.</p><h3>Or choose a line</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div>`;
+    <h3>Lines</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div>`;
   bindFavs();
   P().querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.railMode = b.dataset.m; store.set('nsl_rail', S.railMode); linesView(); });
   let deb;
@@ -1037,7 +955,7 @@ async function stationsView(line) {
   P().innerHTML = crumb(back) + `<h2>${esc(line.name)}</h2>` +
     (st ? `<div class="status" style="--c:${colorOf(line.id)}"><b>${esc(st.statusSeverityDescription)}</b>${st.reason ? '<br>' + esc(st.reason) : ''}</div>` : '') +
     `<p class="note" id="vehCount"></p>${viewSwitch(store.get('nsl_view', 'dg'))}
-    <div id="diagram"${store.get('nsl_view', 'dg') === 'dg' ? '' : ' hidden'}><p class="note">Drawing the line…</p></div>
+    <div id="diagram"${store.get('nsl_view', 'dg') === 'dg' ? '' : ' hidden'}><p class="note">Loading…</p></div>
     <div id="azwrap"${store.get('nsl_view', 'dg') === 'az' ? '' : ' hidden'}><div class="search"><input id="q" placeholder="Filter stations" aria-label="Filter stations" autocomplete="off"></div><ul class="list" id="stations"><li class="note">Loading stations…</li></ul></div>`;
   bindCrumb(back); bindSwitch();
   let sp;
@@ -1064,7 +982,8 @@ async function stationsView(line) {
 
 /* arrivals at station */
 function arrivalsView(stop, only) {
-  if (document.body.classList.contains('mapfull')) setFull(false);
+  if (sheet.dataset.at === 'peek') setSheet('half');
+  if (isFull()) setFull(false);
   S.stop = stop; S.arrivals = []; S.updated = 0; S.err = '';
   const line = S.line;
   S.busOnly = only !== undefined ? only : (S.tab === 'bus' && line ? line.id : null);
@@ -1076,14 +995,14 @@ function arrivalsView(stop, only) {
     : [{ t: tabName, fn: linesView }, { t: stop.label }];
   const lineNames = (stop.lineIds || []).map(l => l === 'hammersmith-city' ? 'Hammersmith & City' : l === 'waterloo-city' ? 'Waterloo & City' : l === 'dlr' ? 'DLR' : l === 'elizabeth' ? 'Elizabeth line' : l[0].toUpperCase() + l.slice(1)).join(' · ');
   const sub = S.tab === 'bus' ? (stop.letter ? `Stop ${esc(stop.letter)}` : '') + (stop.sms ? ` · code ${esc(stop.sms)}` : '') + (stop.towards ? ` · towards ${esc(stop.towards)}` : '') : esc(line ? line.name : lineNames);
-  P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="pview"></div><div id="approach"></div><div id="board"></div>
+  P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="approach"></div><div id="pview"></div>${S.tab === 'bus' ? '' : '<h3>All departures</h3>'}<div id="board"></div>
     <button class="btn alt" id="planFrom" style="margin-top:12px;width:100%">Plan a journey from here</button>`;
   P().querySelector('h2').insertAdjacentHTML('afterend', `<button class="save" id="favBtn" aria-pressed="${isFav()}">${isFav() ? '★ Saved' : '☆ Save'}</button>`);
   $('#favBtn').onclick = () => { const on = toggleFav(); $('#favBtn').setAttribute('aria-pressed', on); $('#favBtn').textContent = on ? '★ Saved' : '☆ Save'; };
   bindCrumb(back);
   $('#planFrom').onclick = () => { PJ.from = { label: stop.label, param: `${stop.lat},${stop.lon}` }; go('plan'); };
   if (stop.lat == null) { renderBoard(); loadArrivals(); startTimers(); return; }
-  map.setView([stop.lat, stop.lon], Math.max(map.getZoom(), 15));
+  focusMap([stop.lat, stop.lon], Math.max(map.getZoom(), 15));
   layers.stops.eachLayer(m => m.setStyle && m.setStyle({ radius: 6, fillColor: '#fff' }));
   L.circleMarker([stop.lat, stop.lon], { radius: 11, color: S.tab === 'bus' ? '#E1251B' : '#111', weight: 4, fillColor: S.line ? colorOf(S.line.id) : stop.lineIds?.length ? colorOf(stop.lineIds[0]) : '#E1251B', fillOpacity: 1 })
     .bindTooltip(esc(stop.label), { permanent: true, direction: 'top', offset: [0, -10] }).addTo(layers.stops);
@@ -1103,12 +1022,11 @@ function busHome() {
       <label>Stop code<input id="bc" placeholder="e.g. KA" autocomplete="off" autocapitalize="characters" value="${esc(store.get('nsl_bc', ''))}"></label>
       <button class="btn">Show arrivals</button>
     </form>
-    <p class="note">The stop code is the letter on the bus stop flag (like KA), or the 5-digit number on the stop's sign. Leave it empty to see the whole route.</p>
-    <h3>Or search a place or stop name</h3>
-    <form class="search" id="busForm"><input id="bq" placeholder="e.g. Trafalgar Square" aria-label="Place or stop name" autocomplete="off" value="${esc(store.get('nsl_bq', ''))}"><button class="btn alt">Search</button></form>
-    <div class="chips"><button id="near">Stops near me</button><button id="here">Stops at map centre</button></div>
-    <p class="note">Type a route like 73 or N29 to see its buses on the map, or a place like Trafalgar Square to find stops. You can also tap the map to find stops there.</p>
-    <h3>Popular routes</h3><div class="chips" id="pop">${['73','38','25','148','12','N29','24','159'].map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
+    <p class="note">Stop code: the letter on the stop flag, or the 5-digit number on the sign.</p>
+    <h3>Search</h3>
+    <form class="search" id="busForm"><input id="bq" placeholder="Place or stop" aria-label="Place or stop" autocomplete="off" value="${esc(store.get('nsl_bq', ''))}"><button class="btn alt">Search</button></form>
+    <div class="chips"><button id="near">Near me</button><button id="here">Map centre</button></div>
+    <h3>Popular</h3><div class="chips" id="pop">${['73','38','25','148','12','N29','24','159'].map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
     `;
   bindFavs();
   $('#codeForm').onsubmit = e => { e.preventDefault(); const r = $('#br').value.trim(), c = $('#bc').value.trim(); store.set('nsl_br', r); store.set('nsl_bc', c); busGo(r, c); };
@@ -1147,7 +1065,7 @@ const meToStop = (ll, s, color, label) => {
 };
 async function nearStops(ll, isMe) {
   S.nearMe = isMe ? ll : null;
-  S.busTitle = isMe ? 'Bus stops near you' : 'Nearby stops'; listLoading(S.busTitle);
+  S.busTitle = isMe ? 'Nearby' : 'Stops here'; listLoading(S.busTitle);
   try {
     const r = await api(`/StopPoint?lat=${ll.lat.toFixed(5)}&lon=${ll.lng.toFixed(5)}&stopTypes=NaptanPublicBusCoachTram&radius=450&modes=bus`);
     S.busList = dedupe((r.stopPoints || []).map(busStop));
@@ -1169,7 +1087,7 @@ function listError(m) { P().insertAdjacentHTML('beforeend', `<p class="note">${e
 
 function busListView() {
   S.line = null; S.stop = null; stopTimers(); clearMap();
-  if (S.busTitle !== 'Bus stops near you') S.nearMe = null;
+  if (S.busTitle !== 'Nearby') S.nearMe = null;
   const back = [{ t: 'Buses', fn: busHome }, { t: S.busTitle }];
   const list = S.busList.slice().sort((a, b) => (a.dist ?? 0) - (b.dist ?? 0));
   P().innerHTML = crumb(back) + `<h2>${esc(S.busTitle)}</h2><div class="closest" id="closest" hidden></div><ul class="list">` + (S.nearMe ? list.slice(1) : list).map(s => `<li><button data-s="${esc(s.id)}">${letterHtml(s.letter)}<span>${esc(s.label)}<span class="sub">${s.towards ? 'Towards ' + esc(s.towards) + ' · ' : ''}${esc(s.routes)}${s.dist ? ' · ' + Math.round(s.dist) + ' m · ' + walkMins(s.dist) + ' min walk' : ''}</span></span></button></li>`).join('') + '</ul>';
@@ -1206,7 +1124,7 @@ async function nearStations(ll) {
   S.line = null; S.stop = null; stopTimers(); clearMap();
   const tabName = S.tab === 'tube' ? 'Underground' : 'Trains';
   const back = [{ t: tabName, fn: linesView }, { t: 'Near you' }];
-  P().innerHTML = crumb(back) + `<h2>${tabName === 'Trains' ? 'Train stations' : 'Stations'} near you</h2><div class="closest" id="closest" hidden></div><ul class="list" id="nearList"><li class="note">Looking for stations…</li></ul>`;
+  P().innerHTML = crumb(back) + `<h2>Nearby</h2><div class="closest" id="closest" hidden></div><ul class="list" id="nearList"><li class="note">Loading…</li></ul>`;
   bindCrumb(back);
   let r;
   try { r = await api(`/StopPoint?lat=${ll.lat.toFixed(5)}&lon=${ll.lng.toFixed(5)}&stopTypes=NaptanMetroStation,NaptanRailStation&radius=2000&modes=${tabModes().join(',')}`); }
@@ -1304,7 +1222,7 @@ function routeChoices(info) {
 function mountDiagram(box, line, isBus, onStop) {
   const info = line.info;
   const ch = info ? routeChoices(info) : [];
-  if (!ch.length) { box.innerHTML = '<p class="note">No route diagram for this line. Use the A–Z list instead.</p>'; return; }
+  if (!ch.length) { box.innerHTML = '<p class="note">No diagram for this line.</p>'; return; }
   const color = isBus ? '#E1251B' : colorOf(line.id);
   let k = Math.min(line.dgK || 0, ch.length - 1);
   const render = () => {
@@ -1328,10 +1246,9 @@ function mountDiagram(box, line, isBus, onStop) {
     }
     const scrollY = $('#panel').scrollTop;
     box.innerHTML = (ch.length > 1
-      ? `<label class="fl">Direction / branch<select id="dgk">${ch.map((c, i) => `<option value="${i}"${i === k ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>`
+      ? `<label class="fl"><select id="dgk" aria-label="Direction">${ch.map((c, i) => `<option value="${i}"${i === k ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>`
       : `<p class="note"><b>${esc(ch[0].label)}</b></p>`) +
-      `<p class="note">${isBus ? 'Buses' : 'Trains'} are shown at the stop they reach next, with how long until they get there.</p>
-      <ol class="dg" style="--c:${color}">` + r.ids.map((id, i) => {
+      `<ol class="dg" style="--c:${color}">` + r.ids.map((id, i) => {
         const v = (veh[id] || []).sort((a, b) => a.timeToStation - b.timeToStation);
         const letter = info.letters?.[id];
         return `<li class="${i === 0 ? 'first' : ''}${i === r.ids.length - 1 ? ' last' : ''}"><button data-id="${esc(id)}">
@@ -1351,7 +1268,7 @@ function mountDiagram(box, line, isBus, onStop) {
 
 // "Line diagram" / "A–Z" switch above a line's stops
 function viewSwitch(start) {
-  return `<div class="chips seg" id="seg"><button type="button" data-v="dg" aria-pressed="${start === 'dg'}">Line diagram</button><button type="button" data-v="az" aria-pressed="${start === 'az'}">A–Z list</button></div>`;
+  return `<div class="chips seg" id="seg"><button type="button" data-v="dg" aria-pressed="${start === 'dg'}">Diagram</button><button type="button" data-v="az" aria-pressed="${start === 'az'}">A–Z</button></div>`;
 }
 function bindSwitch() {
   const set = v => {
@@ -1440,7 +1357,7 @@ async function settingsView() {
   P().innerHTML = `<h2>Settings</h2>
     <h3>Location</h3>
     <div class="group">
-      <label class="item"><span>Use my location<small>Show where you are, find the nearest stops and plan journeys from here.</small></span><input type="checkbox" class="switch" id="locSw"${locAllowed() ? ' checked' : ''}></label>
+      <label class="item"><span>Use my location</span><input type="checkbox" class="switch" id="locSw"${locAllowed() ? ' checked' : ''}></label>
       <div class="item"><span id="locState">Checking…</span>${NATIVE ? '<a href="app-settings:" class="link">Open Settings</a>' : ''}</div>
     </div>
     <h3>Arrival alerts</h3>
@@ -1448,15 +1365,15 @@ async function settingsView() {
       ${NATIVE
         ? `<div class="item"><span>Notifications<small id="ntState">Checking…</small></span><button class="link" id="ntAsk" type="button">Allow</button></div>
            <div class="item"><span>Alerts waiting<small id="ntCount">–</small></span><button class="link danger" id="ntClear" type="button">Cancel all</button></div>`
-        : '<div class="item"><span>Alerts work in the iPhone app<small>Tap a bus or train time there to get a notification 2 minutes before it arrives.</small></span></div>'}
+        : '<div class="item"><span>Only in the iPhone app</span></div>'}
     </div>
     <h3>Saved stops</h3>
     <div class="group">
-      <div class="item"><span>${favCount ? `${favCount} saved` : 'Nothing saved yet'}<small>Tap ☆ Save on any stop or station.</small></span>${favCount ? '<button class="link danger" id="favClear" type="button">Clear</button>' : ''}</div>
+      <div class="item"><span>${favCount ? `${favCount} saved` : 'Nothing saved yet'}</span>${favCount ? '<button class="link danger" id="favClear" type="button">Clear</button>' : ''}</div>
     </div>
     <h3>Live data</h3>
     <div class="group">
-      <div class="item"><span>TfL key<small>${S.key ? 'Added' : 'Not needed. Only add one if the app keeps saying TfL is busy.'}</small></span><button class="link keyLink" type="button">${S.key ? 'Change' : 'Add'}</button></div>
+      <div class="item"><span>TfL key<small>${S.key ? 'Added' : 'Optional'}</small></span><button class="link keyLink" type="button">${S.key ? 'Change' : 'Add'}</button></div>
     </div>
     <h3>About</h3>
     <div class="group">
@@ -1517,11 +1434,11 @@ function trackVehicle(key) {
     : ln ? () => stationsView({ id: ln.id, name: ln.name, lineStatuses: [ln.status].filter(Boolean) })
     : () => go(tab);
   S.tracking = { key, vid: v.a.vehicleId, dest: v.a.destinationName, lineId: v.lineId, bus: v.bus, back };
-  if (document.body.classList.contains('mapfull')) setFull(false);
+  if (isFull()) setFull(false);
   stopTimers();
   refreshTimer = setInterval(async () => { if (document.hidden) return; await drawVehicles(); renderTrack(); }, 30000);
   tickTimer = setInterval(renderTrack, 10000);
-  map.setView(v.cur || vehTarget(v, Date.now()).ll, Math.max(map.getZoom(), 15));
+  focusMap(v.cur || vehTarget(v, Date.now()).ll, Math.max(map.getZoom(), 15));
   renderTrack();
 }
 function stopTracking() {
@@ -1568,7 +1485,7 @@ function renderTrack() {
   const name = t.bus ? a.lineName : lineName(t.lineId), color = t.bus ? '#e1251b' : colorOf(t.lineId);
   const hhmm = x => new Date(x.expectedArrival).toTimeString().slice(0, 5);
   P().innerHTML = head + `<h2>${esc(name)} to ${esc(cleanName(a.destinationName || a.towards))}</h2>
-    <div class="track"><small class="sub">${t.bus && a.vehicleId ? 'Bus ' + esc(a.vehicleId) + ' · ' : ''}Following on the map</small>
+    <div class="track"><small class="sub">${t.bus && a.vehicleId ? 'Bus ' + esc(a.vehicleId) : 'Now'}</small>
       <div class="big">${esc(a.currentLocation || ('On the way to ' + cleanName(a.stationName)))}</div></div>
     <h3>Next stops</h3>
     <ol class="steps">${stops.slice(0, 14).map(x => `<li><span class="t">${esc(hhmm(x))}</span><span class="n" style="--c:${color}"></span><span><b>${esc(cleanName(x.stationName))}</b><small>${esc(fmtMins(x) === 'due' ? 'Arriving now' : 'in ' + fmtMins(x))}${x.platformName && !t.bus ? ' · ' + esc(x.platformName) : ''}</small></span></li>`).join('') || '<li><span></span><span></span><span>No more stops predicted.</span></li>'}</ol>
@@ -1582,7 +1499,7 @@ function followTracked(now) {
   if (!S.tracking || now - lastPan < 1000 || now - userMoved < 8000) return;
   const v = trackedVeh(); if (!v?.cur) return;
   lastPan = now;
-  map.panTo(v.cur, { animate: !REDUCED, duration: .9, easeLinearity: 1 });
+  focusMap(v.cur);
 }
 
 /* ---------- journey planner ---------- */
@@ -1599,18 +1516,17 @@ async function placeSuggestions(q) {
 
 function planView() {
   S.line = null; S.stop = null; stopTimers(); clearMap();
-  P().innerHTML = `<h2>Plan a journey</h2>
+  P().innerHTML = `<h2>Journey</h2>
     <form id="planForm" autocomplete="off">
       <label class="fl">From<input id="pf" placeholder="My location" value="${esc(PJ.from?.label || '')}"></label>
       <ul class="list sugg" id="pfS"></ul>
       <label class="fl">To<input id="pt" placeholder="Station, stop or postcode" value="${esc(PJ.to?.label || '')}" enterkeyhint="go"></label>
       <ul class="list sugg" id="ptS"></ul>
-      <div class="chips" style="margin-top:10px"><button type="button" id="useMe">From my location</button><button type="button" id="swap">Swap</button></div>
-      <button class="btn" style="width:100%">Find the fastest route</button>
+      <div class="chips" style="margin-top:10px"><button type="button" id="useMe">My location</button><button type="button" id="swap">Swap</button></div>
+      <button class="btn" style="width:100%">Go</button>
     </form>
     <div id="recent"></div>
-    <div id="jres"></div>
-    <p class="note">Routes come from TfL's journey planner and use the Underground, buses, trains, DLR, trams and walking. Leave From empty to start where you are.</p>`;
+    <div id="jres"></div>`;
   const wire = (inId, listId, key) => {
     let deb, n = 0;
     $('#' + inId).oninput = e => {
