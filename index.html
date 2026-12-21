@@ -16,10 +16,10 @@
 <link rel="stylesheet" href="lib/leaflet.css">
 <style>
 :root{color-scheme:light dark;
-  --bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--soft:light-dark(#e5e5ea,#2c2c2e);
-  --ink:light-dark(#000,#fff);--mut:light-dark(#6e6e73,#98989d);--line:light-dark(#d1d1d6,#38383a);
+  --bg:light-dark(#f2f2f7,#080b12);--card:light-dark(#fff,#131926);--soft:light-dark(#e5e5ea,#1f2738);
+  --ink:light-dark(#000,#fff);--mut:light-dark(#6e6e73,#98989d);--line:light-dark(#d1d1d6,#2a3346);
   --red:#e4002b;--blue:#0a84ff;--green:#34c759;--board:#0b0b0c;
-  --glass:light-dark(rgba(250,250,252,.74),rgba(30,30,32,.7));--glass-edge:light-dark(rgba(0,0,0,.08),rgba(255,255,255,.12));
+  --glass:light-dark(rgba(250,250,252,.74),rgba(19,25,38,.72));--glass-edge:light-dark(rgba(0,0,0,.08),rgba(255,255,255,.12));
   --tabbar:calc(78px + env(safe-area-inset-bottom))}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -197,6 +197,32 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .pfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
 .pfoot .link{font-size:15px;padding:2px 0}
 
+[data-map=night] .leaflet-tile-pane{filter:invert(1) hue-rotate(195deg) brightness(.7) contrast(1.18) saturate(.28)}
+[data-map=night] .leaflet-container,[data-map=night] #map{background:#0a0e17}
+[data-map=night] .leaflet-control-attribution{background:rgba(10,14,23,.7)!important}
+.vtail{pointer-events:none}
+.logo{width:28px;height:28px;flex:none;vertical-align:middle}
+h1 .logo{width:22px;height:22px;margin-right:8px;position:relative;top:-1px}
+.brand{display:flex;align-items:center;gap:12px;margin:0 4px 12px}
+.brand .logo{width:48px;height:48px}
+.brand small{display:block;color:var(--mut);font-size:13px}
+.save{margin-right:6px;display:inline-flex;align-items:center;gap:6px}
+.cm{margin:6px 0 14px;padding:14px 16px 16px;border-radius:22px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,#2a1630 0%,transparent 55%),linear-gradient(140deg,#1a2442,#0b1020);box-shadow:0 10px 28px rgba(8,12,28,.28)}
+.cmtop{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.cmdir{border:0;background:rgba(255,255,255,.13);color:#fff;border-radius:99px;padding:5px 12px;font-size:14px;font-weight:600;min-height:32px;flex:none}
+.cmto{font-size:14px;color:rgba(255,255,255,.7);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmmain{display:block;width:100%;text-align:start;border:0;background:none;color:inherit;padding:0;margin-top:10px}
+.cmbig{display:block;font-size:42px;font-weight:800;letter-spacing:-.035em;line-height:1.05}
+.cmbig.now{color:#ffb000}
+.cm .leg.walk{background:rgba(255,255,255,.14);color:#fff}
+.cm .arr{color:rgba(255,255,255,.45)}
+.cmsub{display:block;margin-top:8px;font-size:14px;color:rgba(255,255,255,.72)}
+.cm .skel{background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(255,255,255,.16),rgba(255,255,255,.06)) 0 0/200% 100%}
+.group .fl input{background:var(--soft)}
+.group .sugg{margin:0 12px 8px;background:var(--soft)}
+.cmset{display:block;width:100%;text-align:start;border:0;border-radius:16px;background:var(--card);padding:14px 16px;margin:4px 0 12px;font-weight:600;color:var(--red)}
+.cmset small{display:block;color:var(--mut);font-weight:400;font-size:13px;margin-top:2px}
+
 /* line diagram */
 .dg{list-style:none;margin:8px 0 0;padding:6px 0;background:var(--card);border-radius:18px}
 .dg li button{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:46px;border:0;background:none;text-align:start;padding:0 14px}
@@ -267,7 +293,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 </head>
 <body>
 <header>
-  <h1>Next stop <span>London</span></h1>
+  <h1><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0b1020"/><circle cx="38" cy="14" r="7" fill="#e4002b" opacity=".28"/><path d="M10 34h9a5 5 0 0 0 5-5V19a5 5 0 0 1 5-5h4.5" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="34" r="3.6" fill="#0b1020" stroke="#fff" stroke-width="2.6"/><circle cx="38" cy="14" r="4.4" fill="#e4002b"/></svg>Next stop <span>London</span></h1>
 </header>
 <div id="banner" class="banner" hidden></div>
 <div id="toast" class="toast" role="status" hidden></div>
@@ -306,7 +332,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '1.2 (15)';
+const APP_VERSION = '1.3 (16)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -574,7 +600,7 @@ async function drawLine(lineId, onStop) {
   try { info = await routeInfo(lineId); } catch { return null; }
   if (S.line?.id !== lineId) return null;
   const all = [];
-  for (const seg of info.lines) { L.polyline(seg, { color, weight: 5, opacity: .85 }).addTo(layers.route); all.push(...seg); }
+  for (const seg of info.lines) { glowLine(seg, { color, weight: 5, opacity: .9 }); all.push(...seg); }
   const seen = new Set();
   for (const s of S.stops) {
     const id = s.id; if (seen.has(id)) continue; seen.add(id);
@@ -631,7 +657,7 @@ function alongPath(seg, s) {
 
 // a dot in the line's colour with an arrow pointing the way it's going
 function vehIcon(v) {
-  const color = v.bus ? '#e1251b' : colorOf(v.lineId), here = v.here;
+  const color = v.bus ? '#e1251b' : nightInk(colorOf(v.lineId)), here = v.here;
   const tag = v.bus ? `<span class="vtag">${esc(v.a.lineName)}</span>` : here ? `<span class="vtag hereTag">${esc(fmtMins(v.a))}</span>` : '';
   return L.divIcon({ className: '', iconSize: [40, 40], iconAnchor: [20, 20],
     html: `<div class="vmark${here ? ' here' : ''}${S.tracking?.key === v.key ? ' tracked' : ''}"><span class="vbody"><svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="9" fill="${color}" stroke="#fff" stroke-width="2.2"/><path d="M11 5.4l4.2 7.8-4.2-2.1-4.2 2.1z" fill="#fff"/></svg></span>${tag}</div>` });
@@ -658,9 +684,10 @@ function vehTarget(v, now) {
   return alongPath(v.seg, f * v.seg.len);
 }
 let vehTimer = null;
+let tailTick = 0;
 function vehFrame() {
   if (document.hidden || !VEH.size) return;
-  const now = Date.now();
+  const now = Date.now(), tails = tailTick++ % 4 === 0;
   for (const v of VEH.values()) {
     const t = vehTarget(v, now);
     let ll = t.ll;
@@ -669,6 +696,7 @@ function vehFrame() {
     v.m.setLatLng(ll);
     const b = v.m.getElement()?.querySelector('.vbody');
     if (b) b.style.transform = `rotate(${t.deg.toFixed(1)}deg)`;
+    if (tails) updateTail(v, now);
   }
   followTracked(now);
 }
@@ -716,7 +744,7 @@ async function drawVehicles() {
       }
     }
   });
-  for (const [k, v] of VEH) if (!seen.has(k)) { layers.veh.removeLayer(v.m); VEH.delete(k); }
+  for (const [k, v] of VEH) if (!seen.has(k)) { layers.veh.removeLayer(v.m); v.tail?.remove(); VEH.delete(k); }
   vehFrame(); startVehAnim();
   const n = VEH.size;
   const vc = $('#vehCount'); if (vc) vc.textContent = n ? `${n} ${isBus ? 'buses' : 'trains'} running` : '';
@@ -778,8 +806,138 @@ function tickApproach() {
   const rem = secsLeft(x), win = S.tab === 'bus' ? 300 : 180;
   const f = 1 - Math.max(0, Math.min(1, rem / win));
   box.querySelector('.pveh').style.left = box.querySelector('.pfill').style.width = (f * 100).toFixed(1) + '%';
-  box.querySelector('.pmin').textContent = rem <= 20 ? 'Here' : rem < 60 ? 'Due' : Math.round(rem / 60) + ' min';
+  box.querySelector('.pmin').textContent = rem <= 20 && (S.tab === 'bus' || /platform/i.test(x.currentLocation || '')) ? 'Here' : rem < 60 ? 'Due' : Math.round(rem / 60) + ' min';
   box.querySelector('.pfrom').textContent = x.currentLocation || (rem > win ? 'On its way' : '');
+  checkAnnouncements();
+}
+
+/* ---------- night map: dark streets, glowing lines, light trails behind trains ---------- */
+const mapStyle = () => store.get('nsl_mapstyle', 'night');
+const isNight = () => mapStyle() === 'night' || (mapStyle() === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+function applyMapStyle() { document.documentElement.dataset.map = isNight() ? 'night' : 'day'; }
+applyMapStyle();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyMapStyle);
+// a line with a soft glow under it at night
+const nightInk = c => isNight() && /^#(000000|111111?)$/i.test(c || '') ? '#c9d1e0' : c;
+function glowLine(pts, opts, layer = layers.route) {
+  opts = { ...opts, color: nightInk(opts.color) };
+  if (isNight() && !opts.dashArray) {
+    L.polyline(pts, { color: opts.color, weight: (opts.weight || 4) * 3.2, opacity: .16, interactive: false, lineCap: 'round' }).addTo(layer);
+    L.polyline(pts, { color: opts.color, weight: (opts.weight || 4) * 1.8, opacity: .22, interactive: false, lineCap: 'round' }).addTo(layer);
+  }
+  return L.polyline(pts, opts).addTo(layer);
+}
+// the bit of track a vehicle has just covered, drawn as a fading tail
+function updateTail(v, now) {
+  if (!isNight() || !v.seg) { if (v.tail) { v.tail.remove(); v.tail = null; } return; }
+  const rem = v.a.timeToStation - (now - v.t0) / 1000;
+  const dur = Math.max(40, v.seg.len / (v.bus ? 5 : 11));
+  const s = (1 - Math.max(0, Math.min(1, rem / dur))) * v.seg.len;
+  if (s < 5) { if (v.tail) v.tail.setLatLngs([]); return; }
+  const pts = [];
+  for (let k = 6; k >= 0; k--) pts.push(alongPath(v.seg, Math.max(0, s - k * (v.bus ? 14 : 30))).ll);
+  if (!v.tail) v.tail = L.polyline(pts, { color: v.bus ? '#ff6b5e' : nightInk(colorOf(v.lineId)), weight: 6, opacity: .45, lineCap: 'round', interactive: false, className: 'vtail' }).addTo(layers.veh);
+  else v.tail.setLatLngs(pts);
+}
+
+/* ---------- commute: home and work, and when to leave ---------- */
+const loadCommute = () => { try { return JSON.parse(localStorage.getItem('nsl_commute') || 'null'); } catch { return null; } };
+const saveCommute = c => store.set('nsl_commute', JSON.stringify(c));
+let cmFlip = false, cmJourneys = null;
+function commuteLeg(c) {
+  const toWork = (new Date().getHours() < 12) !== cmFlip;
+  return toWork ? { from: c.home, to: c.work, label: 'To work' } : { from: c.work, to: c.home, label: 'To home' };
+}
+async function commuteCard() {
+  const box = $('#commute'); if (!box) return;
+  const c = loadCommute();
+  if (!c?.home || !c?.work) {
+    box.innerHTML = S.tab === 'plan' ? `<button class="cmset" type="button" id="cmSet">Set up your commute<small>Home and work, then one tap to see when to leave.</small></button>` : '';
+    if ($('#cmSet')) $('#cmSet').onclick = () => go('settings');
+    return;
+  }
+  const leg = commuteLeg(c);
+  box.innerHTML = `<div class="cm"><div class="cmtop"><button type="button" class="cmdir" id="cmDir">${esc(leg.label)} <span aria-hidden="true">⇄</span></button><span class="cmto">${esc(leg.to.label)}</span></div><div class="cmbig">…</div><div class="skel" style="height:28px;margin-top:8px"></div></div>`;
+  $('#cmDir').onclick = () => { cmFlip = !cmFlip; buzz(); commuteCard(); };
+  let d;
+  try { d = await api(`/Journey/JourneyResults/${encodeURIComponent(leg.from.param)}/to/${encodeURIComponent(leg.to.param)}?journeyPreference=leasttime`, 60000); }
+  catch { if ($('#commute')) $('.cmbig').textContent = 'Can\'t get times right now'; return; }
+  if (!$('#commute')) return;
+  const now = Date.now();
+  cmJourneys = (d.journeys || []).filter(j => new Date(j.startDateTime) - now > -60000).sort((a, b) => a.startDateTime.localeCompare(b.startDateTime));
+  if (!cmJourneys.length) { $('.cmbig').textContent = 'No journeys found'; return; }
+  const j = cmJourneys[0];
+  const chip = l => l.mode.id === 'walking' ? `<span class="leg walk">Walk ${l.duration}</span>` : `<span class="leg" style="--c:${l.mode.id === 'bus' ? '#e1251b' : colorOf(l.routeOptions?.[0]?.lineIdentifier?.id || l.mode.id)}">${esc(l.routeOptions?.[0]?.name || l.mode.name)}</span>`;
+  box.querySelector('.cm').innerHTML = `<div class="cmtop"><button type="button" class="cmdir" id="cmDir">${esc(leg.label)} <span aria-hidden="true">⇄</span></button><span class="cmto">${esc(leg.to.label)}</span></div>
+    <button type="button" class="cmmain" id="cmGo"><span class="cmbig" id="cmLeave"></span>
+    <span class="legs">${j.legs.map(chip).join('<span class="arr">›</span>')}</span>
+    <span class="cmsub">Arrive ${esc(j.arrivalDateTime.slice(11, 16))}${cmJourneys.length > 1 ? ' · next at ' + cmJourneys.slice(1, 3).map(x => esc(x.startDateTime.slice(11, 16))).join(', ') : ''}</span></button>`;
+  $('#cmDir').onclick = () => { cmFlip = !cmFlip; buzz(); commuteCard(); };
+  $('#cmGo').onclick = () => { PJ.from = leg.from; PJ.to = leg.to; go('plan'); planRun(); };
+  tickCommute();
+}
+function tickCommute() {
+  const el = $('#cmLeave'); if (!el || !cmJourneys?.length) return;
+  const mins = Math.round((new Date(cmJourneys[0].startDateTime) - Date.now()) / 60000);
+  el.textContent = mins <= 0 ? 'Leave now' : `Leave in ${mins} min`;
+  el.classList.toggle('now', mins <= 2);
+}
+setInterval(() => { if (!document.hidden) tickCommute(); }, 15000);
+setInterval(() => { if (!document.hidden && $('#commute .cm')) commuteCard(); }, 120000);
+
+/* ---------- platform sounds: a chime, then an announcement ---------- */
+const soundOn = () => store.get('nsl_sound', 'on') !== 'off';
+let actx = null;
+function primeSound() {   // browsers only allow sound after a tap, so get ready on one
+  try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {}
+  try { if (!primeSound.done) { speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); primeSound.done = true; } } catch {}
+}
+function chime() {
+  if (!actx) return;
+  const t0 = actx.currentTime + .05;
+  [[659.3, 0], [830.6, .32], [987.8, .64]].forEach(([f, dt]) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0 + dt);
+    g.gain.linearRampToValueAtTime(.22, t0 + dt + .02);
+    g.gain.exponentialRampToValueAtTime(.0008, t0 + dt + 1.1);
+    o.connect(g).connect(actx.destination); o.start(t0 + dt); o.stop(t0 + dt + 1.2);
+  });
+}
+function say(text) {
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    const v = speechSynthesis.getVoices().find(x => x.lang === 'en-GB') || speechSynthesis.getVoices().find(x => /^en/.test(x.lang));
+    if (v) u.voice = v;
+    u.lang = 'en-GB'; u.rate = .93; u.pitch = 1;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+function announce(text) {
+  if (!soundOn()) return;
+  chime(); setTimeout(() => say(text), 1500);
+}
+const heard = new Set();
+let lastAnnounce = 0;
+function checkAnnouncements() {
+  if (!soundOn() || !S.stop || document.hidden || Date.now() - lastAnnounce < 12000) return;
+  const isBus = S.tab === 'bus';
+  for (const x of (S.arrivals || []).filter(x => isBus || !pvPlat || (x.platformName || 'Platform') === pvPlat)) {
+    const rem = secsLeft(x), k = (x.vehicleId || x.id) + '|' + x.destinationName;
+    const dest = cleanName(x.destinationName || x.towards);
+    if (rem <= 40 && rem > -15 && !heard.has(k + 'a')) {
+      heard.add(k + 'a'); lastAnnounce = Date.now();
+      const plat = (x.platformName || '').match(/\d+\w?/)?.[0];
+      announce(isBus ? `The ${x.lineName} to ${dest} is approaching.`
+        : plat ? `The train now approaching platform ${plat} is for ${dest}.` : `The next train to ${dest} is now approaching.`);
+      return;
+    }
+    if (!isBus && rem <= 0 && rem > -25 && !heard.has(k + 'g') && heard.has(k + 'a')) {
+      heard.add(k + 'g'); lastAnnounce = Date.now();
+      setTimeout(() => soundOn() && say('Please take care when boarding.'), 4000);
+      return;
+    }
+  }
 }
 
 /* ---------- arrivals ---------- */
@@ -870,11 +1028,11 @@ async function linesView() {
   const isTube = S.tab === 'tube';
   const modes = isTube ? 'tube' : S.railMode;
   const chips = isTube ? '' : '<div class="chips">' + RAIL_MODES.map(m => `<button data-m="${m.id}" aria-pressed="${m.id === S.railMode}">${m.name}</button>`).join('') + '</div>';
-  P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2>${favsHtml(S.tab)}
+  P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2><div id="commute"></div>${favsHtml(S.tab)}
     <form class="search" id="stForm"><input id="sq" placeholder="Station" aria-label="Station" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button></form>
     <ul class="list" id="stRes"></ul>
     <h3>Lines</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div>`;
-  bindFavs();
+  bindFavs(); commuteCard();
   P().querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.railMode = b.dataset.m; store.set('nsl_rail', S.railMode); linesView(); });
   let deb;
   $('#sq').oninput = e => { clearTimeout(deb); const q = e.target.value.trim(); if (q.length < 2) { $('#stRes').innerHTML = ''; return; } deb = setTimeout(() => stationSearch(q), 350); };
@@ -900,7 +1058,7 @@ async function linesView() {
       const info = await routeInfo(l.id).catch(() => null);
       if (!stillHere()) return;
       if (info) {
-        for (const seg of info.lines) L.polyline(seg, { color: colorOf(l.id), weight: 4, opacity: .85 }).addTo(layers.route);
+        for (const seg of info.lines) glowLine(seg, { color: colorOf(l.id), weight: 4, opacity: .9 });
         for (const [id, ll] of Object.entries(info.pos)) {
           if (shown.has(id)) continue; shown.add(id);
           L.circleMarker(ll, { radius: 4, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1 })
@@ -998,6 +1156,10 @@ function arrivalsView(stop, only) {
   P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="approach"></div><div id="pview"></div>${S.tab === 'bus' ? '' : '<h3>All departures</h3>'}<div id="board"></div>
     <button class="btn alt" id="planFrom" style="margin-top:12px;width:100%">Plan a journey from here</button>`;
   P().querySelector('h2').insertAdjacentHTML('afterend', `<button class="save" id="favBtn" aria-pressed="${isFav()}">${isFav() ? '★ Saved' : '☆ Save'}</button>`);
+  const sndHtml = () => soundOn() ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg> Sound' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg> Muted';
+  $('#favBtn').insertAdjacentHTML('afterend', `<button class="save" id="sndBtn" aria-pressed="${soundOn()}" aria-label="Platform sounds">${sndHtml()}</button>`);
+  $('#sndBtn').onclick = () => { store.set('nsl_sound', soundOn() ? 'off' : 'on'); primeSound(); buzz(); $('#sndBtn').innerHTML = sndHtml(); $('#sndBtn').setAttribute('aria-pressed', soundOn()); if (!soundOn()) try { speechSynthesis.cancel(); } catch {} };
+  primeSound();
   $('#favBtn').onclick = () => { const on = toggleFav(); $('#favBtn').setAttribute('aria-pressed', on); $('#favBtn').textContent = on ? '★ Saved' : '☆ Save'; };
   bindCrumb(back);
   $('#planFrom').onclick = () => { PJ.from = { label: stop.label, param: `${stop.lat},${stop.lon}` }; go('plan'); };
@@ -1008,7 +1170,7 @@ function arrivalsView(stop, only) {
     .bindTooltip(esc(stop.label), { permanent: true, direction: 'top', offset: [0, -10] }).addTo(layers.stops);
   if (!line && stop.lineIds) for (const l of stop.lineIds) routeInfo(l).then(info => {
     if (S.stop !== stop) return;
-    for (const seg of info.lines) L.polyline(seg, { color: colorOf(l), weight: 4, opacity: .8 }).addTo(layers.route);
+    for (const seg of info.lines) glowLine(seg, { color: colorOf(l), weight: 4, opacity: .9 });
   }).catch(() => {});
   renderBoard(); loadArrivals(); startTimers(); drawVehicles();
 }
@@ -1016,7 +1178,7 @@ function arrivalsView(stop, only) {
 /* ---------- buses ---------- */
 function busHome() {
   S.line = null; S.stop = null; S.busTitle = ''; stopTimers(); clearMap();
-  P().innerHTML = `<h2>Buses</h2>${favsHtml('bus')}
+  P().innerHTML = `<h2>Buses</h2><div id="commute"></div>${favsHtml('bus')}
     <form id="codeForm" class="two">
       <label>Route number<input id="br" placeholder="e.g. 25" autocomplete="off" autocapitalize="characters" value="${esc(store.get('nsl_br', ''))}"></label>
       <label>Stop code<input id="bc" placeholder="e.g. KA" autocomplete="off" autocapitalize="characters" value="${esc(store.get('nsl_bc', ''))}"></label>
@@ -1028,7 +1190,7 @@ function busHome() {
     <div class="chips"><button id="near">Near me</button><button id="here">Map centre</button></div>
     <h3>Popular</h3><div class="chips" id="pop">${['73','38','25','148','12','N29','24','159'].map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
     `;
-  bindFavs();
+  bindFavs(); commuteCard();
   $('#codeForm').onsubmit = e => { e.preventDefault(); const r = $('#br').value.trim(), c = $('#bc').value.trim(); store.set('nsl_br', r); store.set('nsl_bc', c); busGo(r, c); };
   $('#busForm').onsubmit = e => { e.preventDefault(); const q = $('#bq').value.trim(); if (!q) return; store.set('nsl_bq', q); busSearch(q); };
   $('#pop').querySelectorAll('[data-r]').forEach(b => b.onclick = () => busRoute(b.dataset.r));
@@ -1367,6 +1529,20 @@ async function settingsView() {
            <div class="item"><span>Alerts waiting<small id="ntCount">–</small></span><button class="link danger" id="ntClear" type="button">Cancel all</button></div>`
         : '<div class="item"><span>Only in the iPhone app</span></div>'}
     </div>
+    <h3>Map</h3>
+    <div class="chips seg" id="mapSeg">${[['night', 'Night'], ['day', 'Day'], ['auto', 'Auto']].map(([k, t]) => `<button type="button" data-ms="${k}" aria-pressed="${mapStyle() === k}">${t}</button>`).join('')}</div>
+    <h3>Commute</h3>
+    <div class="group">
+      <div class="item"><label class="fl" style="flex:1;margin:0">Home<input id="cmHome" placeholder="Station, stop or postcode" value="${esc(loadCommute()?.home?.label || '')}" autocomplete="off"></label></div>
+      <ul class="list sugg" id="cmHomeS"></ul>
+      <div class="item"><label class="fl" style="flex:1;margin:0">Work<input id="cmWork" placeholder="Station, stop or postcode" value="${esc(loadCommute()?.work?.label || '')}" autocomplete="off"></label></div>
+      <ul class="list sugg" id="cmWorkS"></ul>
+    </div>
+    <h3>Sounds</h3>
+    <div class="group">
+      <label class="item"><span>Platform sounds<small>A chime and an announcement when your train or bus is coming.</small></span><input type="checkbox" class="switch" id="sndSw"${soundOn() ? ' checked' : ''}></label>
+      <div class="item"><span>Hear an example</span><button class="link" id="sndTest" type="button">Play</button></div>
+    </div>
     <h3>Saved stops</h3>
     <div class="group">
       <div class="item"><span>${favCount ? `${favCount} saved` : 'Nothing saved yet'}</span>${favCount ? '<button class="link danger" id="favClear" type="button">Clear</button>' : ''}</div>
@@ -1376,6 +1552,7 @@ async function settingsView() {
       <div class="item"><span>TfL key<small>${S.key ? 'Added' : 'Optional'}</small></span><button class="link keyLink" type="button">${S.key ? 'Change' : 'Add'}</button></div>
     </div>
     <h3>About</h3>
+    <div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0b1020"/><circle cx="38" cy="14" r="7" fill="#e4002b" opacity=".28"/><path d="M10 34h9a5 5 0 0 0 5-5V19a5 5 0 0 1 5-5h4.5" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="34" r="3.6" fill="#0b1020" stroke="#fff" stroke-width="2.6"/><circle cx="38" cy="14" r="4.4" fill="#e4002b"/></svg><div><b>Next stop London</b><small>Live buses, Tube and trains</small></div></div>
     <div class="group">
       <div class="item"><span>Version</span><span style="flex:none;color:var(--mut)">${APP_VERSION}</span></div>
       <div class="item"><span>Help</span><a href="https://ivankakaliciakova.github.io/next-stop-london/support.html" target="_blank" rel="noopener">Open</a></div>
@@ -1418,6 +1595,31 @@ async function settingsView() {
     };
     showNt();
   }
+  $('#mapSeg').querySelectorAll('[data-ms]').forEach(b => b.onclick = () => {
+    store.set('nsl_mapstyle', b.dataset.ms); applyMapStyle(); buzz();
+    $('#mapSeg').querySelectorAll('[data-ms]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+  const cmWire = (inId, listId, key) => {
+    let deb;
+    $('#' + inId).oninput = e => {
+      clearTimeout(deb);
+      const q = e.target.value.trim(), box = $('#' + listId);
+      if (q.length < 2) { box.innerHTML = ''; return; }
+      deb = setTimeout(async () => {
+        let sg; try { sg = await placeSuggestions(q); } catch { return; }
+        if (!$('#' + listId)) return;
+        box.innerHTML = sg.map((x, i) => `<li><button type="button" data-i="${i}"><span class="dot"></span><span>${esc(x.label)}<span class="sub">${esc(x.sub)}</span></span></button></li>`).join('');
+        box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+          const c = loadCommute() || {}; c[key] = sg[+b.dataset.i]; saveCommute(c);
+          $('#' + inId).value = c[key].label; box.innerHTML = ''; buzz();
+          toast(c.home && c.work ? 'Commute saved.' : key === 'home' ? 'Home saved. Now add work.' : 'Work saved. Now add home.');
+        });
+      }, 300);
+    };
+  };
+  cmWire('cmHome', 'cmHomeS', 'home'); cmWire('cmWork', 'cmWorkS', 'work');
+  $('#sndSw').onchange = e => { store.set('nsl_sound', e.target.checked ? 'on' : 'off'); primeSound(); buzz(); };
+  $('#sndTest').onclick = () => { primeSound(); const was = soundOn(); store.set('nsl_sound', 'on'); announce('The train now approaching platform 1 is for Cockfosters.'); store.set('nsl_sound', was ? 'on' : 'off'); };
   const fc = $('#favClear');
   if (fc) fc.onclick = () => {
     if (fc.dataset.sure) { saveFavs([]); buzz(); settingsView(); toast('Saved stops cleared.'); }
@@ -1516,7 +1718,7 @@ async function placeSuggestions(q) {
 
 function planView() {
   S.line = null; S.stop = null; stopTimers(); clearMap();
-  P().innerHTML = `<h2>Journey</h2>
+  P().innerHTML = `<h2>Journey</h2><div id="commute"></div>
     <form id="planForm" autocomplete="off">
       <label class="fl">From<input id="pf" placeholder="My location" value="${esc(PJ.from?.label || '')}"></label>
       <ul class="list sugg" id="pfS"></ul>
@@ -1546,7 +1748,7 @@ function planView() {
     };
   };
   wire('pf', 'pfS', 'from'); wire('pt', 'ptS', 'to');
-  showRecent();
+  showRecent(); commuteCard();
   $('#useMe').onclick = () => { PJ.from = { label: 'My location', me: true }; $('#pf').value = 'My location'; $('#pfS').innerHTML = ''; };
   $('#swap').onclick = () => { [PJ.from, PJ.to] = [PJ.to, PJ.from]; if (PJ.to?.me) PJ.to = null; $('#pf').value = PJ.from?.label || ''; $('#pt').value = PJ.to?.label || ''; };
   $('#planForm').onsubmit = e => { e.preventDefault(); planRun(); };
@@ -1625,7 +1827,7 @@ async function planRun() {
     for (const l of j.legs) {
       let pts = []; try { pts = JSON.parse(l.path.lineString); } catch {}
       if (!pts.length) continue;
-      L.polyline(pts, l.mode.id === 'walking' ? { color: '#1a73e8', weight: 4, dashArray: '2 8' } : { color: legColor(l), weight: 6, opacity: .9, className: 'jline' }).addTo(layers.route);
+      glowLine(pts, l.mode.id === 'walking' ? { color: '#1a73e8', weight: 4, dashArray: '2 8' } : { color: legColor(l), weight: 6, opacity: .9, className: 'jline' });
       all.push(...pts);
     }
     if (all.length) {
