@@ -93,19 +93,19 @@ dialog input{width:100%;font-size:16px;padding:10px;border:2px solid var(--ink);
 .vmark.here .vbody{filter:drop-shadow(0 0 5px #ffd54a) drop-shadow(0 1px 2px #0008)}
 .vtag{position:absolute;left:29px;top:3px;background:#e1251b;color:#fff;font:800 11px/16px Archivo,sans-serif;padding:0 5px;border-radius:8px;border:1.5px solid #fff;white-space:nowrap;box-shadow:0 1px 3px #0006}
 .vtag.hereTag{background:#111}
-.appr{--vw:150px;background:var(--soft);border-radius:8px;padding:10px 12px 0;margin:8px 0;overflow:hidden}
+.appr{--vw:280px;background:var(--soft);border-radius:8px;padding:10px 12px 0;margin:8px 0;overflow:hidden}
 .appr.bus{--vw:96px}
 .aphead{display:flex;justify-content:space-between;gap:8px;font-size:14px}
 .apm{font-weight:800;white-space:nowrap}
 .appr.arrived .apm{color:var(--red)}
-.aptrack{position:relative;height:52px;margin:4px -12px 0;padding:0 12px;border-bottom:5px solid #5a5a5a;background:repeating-linear-gradient(90deg,transparent 0 14px,light-dark(#bdbdbd,#3a3a3a) 14px 18px) bottom/100% 4px no-repeat}
+.aptrack{position:relative;height:66px;margin:4px -12px 0;padding:0 12px;border-bottom:5px solid #5a5a5a;background:repeating-linear-gradient(90deg,transparent 0 14px,light-dark(#bdbdbd,#3a3a3a) 14px 18px) bottom/100% 4px no-repeat}
 .aptrack::after{content:'';position:absolute;right:0;bottom:0;width:44%;height:9px;background:light-dark(#c9c9c9,#4a4a4a);border-top:3px solid #f2c200}
 .appr.bus .aptrack::after{width:22%;height:6px;border-top-width:2px}
 .appr.bus .aptrack{height:66px;border-bottom-color:light-dark(#8a8a8a,#555);background:none}
 .aplab{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-top:4px;min-height:20px}
 .apfrom{font-size:12px;color:var(--mut);line-height:1.3}
 .apstn{flex:none;font-size:12px;font-weight:700;background:light-dark(#fff,#2a2a2a);border:1px solid var(--line);padding:1px 8px;border-radius:4px}
-.apveh{position:absolute;bottom:0;left:12px;line-height:0;transition:left 1s linear;margin-left:12px;z-index:1}
+.apveh{position:absolute;bottom:0;left:12px;line-height:0;transition:left 1s linear;z-index:1}
 @media(prefers-reduced-motion:reduce){.apveh{transition:none}}
 .save{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 14px;min-height:40px;font-weight:700;margin:-4px 0 8px}
 .save[aria-pressed=true]{background:#ffd54a;border-color:#ffd54a;color:#111}
@@ -207,7 +207,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '1.0 (11)';
+const APP_VERSION = '1.0 (12)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -579,6 +579,68 @@ const busSide = route => `<svg viewBox="0 0 120 74" width="96" height="59" aria-
   <rect x="100" y="4" width="16" height="5" fill="#111"/><text x="108" y="8.4" font-size="5" font-weight="700" fill="#ffcc33" text-anchor="middle" font-family="sans-serif">${esc(route)}</text>
   <circle cx="24" cy="66" r="7" fill="#222"/><circle cx="94" cy="66" r="7" fill="#222"/></svg>`;
 
+/* a train seen from the side, front on the right. Deep-tube lines get the rounded tube
+   profile with paired doors; sub-surface lines get squarer cars with single-leaf doors
+   like the old D stock; Overground, Elizabeth line and DLR get their own door colours. */
+const DEEP_TUBE = ['bakerloo', 'central', 'jubilee', 'northern', 'piccadilly', 'victoria', 'waterloo-city'];
+const OVERGROUND = ['liberty', 'lioness', 'mildmay', 'suffragette', 'weaver', 'windrush', 'london-overground'];
+function trainArt(lineId, dest) {
+  const tube = isTubeLine(lineId), deep = DEEP_TUBE.includes(lineId), single = tube && !deep;
+  const door = tube ? '#d4222b' : OVERGROUND.includes(lineId) ? '#ee7c0e' : colorOf(lineId);
+  const skirt = tube || OVERGROUND.includes(lineId) ? '#1b3e93' : '#454a52';
+  const g = 'ta' + lineId.replace(/\W/g, '');
+  const top = deep ? 12 : 8, R = deep ? 20 : 7, bot = 64;
+  const glass = (x, y, w, h, r = 3) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="url(#${g}w)" stroke="#7d8792" stroke-width=".9"/><path d="M${x + w * .55} ${y + 1.5}l${-w * .3} ${h - 3}h${w * .12}l${w * .3} ${-(h - 3)}z" fill="#fff" opacity=".13"/>`;
+  const doorAt = (x) => single
+    ? `<rect x="${x - 1}" y="${top + 5}" width="24" height="${bot - top - 6}" rx="1.5" fill="#b9bfc6" opacity=".5"/>
+       <rect x="${x}" y="${top + 5}" width="21" height="${bot - top - 5}" rx="1.5" fill="url(#${g}d)" stroke="#5c1015" stroke-width=".9"/>
+       ${glass(x + 4, top + 10, 13, 18, 2)}<rect x="${x + 16}" y="${top + 32}" width="2" height="9" rx="1" fill="#e9e9e9"/>`
+    : `<rect x="${x}" y="${top + 5}" width="25" height="${bot - top - 5}" rx="${deep ? 4 : 1.5}" fill="url(#${g}d)" stroke="#5c1015" stroke-width=".9"/>
+       <path d="M${x + 12.5} ${top + 5}v${bot - top - 5}" stroke="#3a0a0d" stroke-width="1.1"/>
+       ${glass(x + 3, top + 11, 7.5, 17, 1.6)}${glass(x + 14.5, top + 11, 7.5, 17, 1.6)}`;
+  const windows = (a, b) => {
+    let out = '', w = b - a - 8;
+    if (w < 10) return '';
+    const n = Math.max(1, Math.round(w / 34)), pw = (w - (n - 1) * 4) / n;
+    for (let i = 0; i < n; i++) out += glass(a + 4 + i * (pw + 4), top + 11, pw, 21);
+    return out;
+  };
+  const bogie = cx => `<rect x="${cx - 18}" y="${bot + 1}" width="36" height="6" rx="2" fill="#2a2d31"/>
+    ${[cx - 10, cx + 10].map(wx => `<circle cx="${wx}" cy="${bot + 7}" r="5.2" fill="#18191b"/><circle cx="${wx}" cy="${bot + 7}" r="1.8" fill="#8b9097"/>`).join('')}`;
+  const car = (x, len, cab) => {
+    const end = cab ? len - 32 : len;               // passenger part of the car
+    const doors = (deep ? [.17, .5, .83] : [.2, .52, .84]).map(f => x + end * f - 12);
+    const body = cab
+      ? `M${x} ${bot}V${top + R}Q${x} ${top} ${x + R} ${top}H${x + len - 30}C${x + len - 10} ${top} ${x + len} ${top + 16} ${x + len} ${top + 34}V${bot}Z`
+      : `M${x} ${bot}V${top + R}Q${x} ${top} ${x + R} ${top}H${x + len - R}Q${x + len} ${top} ${x + len} ${top + R}V${bot}Z`;
+    let s = `<path d="${body}" fill="url(#${g}b)" stroke="#3a3f45" stroke-width="1"/>`;
+    s += `<path d="M${x + (deep ? 6 : 2)} ${top + 3}H${x + len - (cab ? 30 : 6)}" stroke="#fff" stroke-width="1.4" opacity=".8"/>`;
+    s += `<rect x="${x + .5}" y="${bot - 10}" width="${len - 1}" height="10" fill="${skirt}"/>`;
+    let last = x;
+    for (const d of doors) { s += windows(last, d); s += doorAt(d); last = d + (single ? 21 : 25); }
+    s += windows(last, x + end - 2);
+    if (cab) {
+      const cx = x + len - 32;
+      s += `<path d="M${cx} ${bot}V${top}H${x + len - 30}C${x + len - 10} ${top} ${x + len} ${top + 16} ${x + len} ${top + 34}V${bot}Z" fill="url(#${g}d)" stroke="#5c1015" stroke-width="1"/>`;
+      s += `<path d="M${cx + 7} ${top + 8}H${x + len - 18}C${x + len - 8} ${top + 9} ${x + len - 3} ${top + 17} ${x + len - 2} ${top + 28}H${cx + 7}Z" fill="url(#${g}w)" stroke="#7d8792" stroke-width=".9"/>`;
+      s += `<rect x="${cx - 44}" y="${top + 1.5}" width="40" height="7" rx="1" fill="#111"/><text x="${cx - 24}" y="${top + 6.8}" font-size="5.2" font-family="Archivo,sans-serif" font-weight="700" fill="#ffb43a" text-anchor="middle">${esc(String(dest || '').slice(0, 14))}</text>`;
+      s += `<circle cx="${x + len - 6}" cy="${bot - 16}" r="2.6" fill="#fff4c8"/><circle cx="${x + len - 6}" cy="${bot - 16}" r="5" fill="#fff4c8" opacity=".25"/>`;
+      s += `<rect x="${x + len - 2}" y="${bot - 2}" width="5" height="5" rx="1" fill="#2a2d31"/>`;
+    }
+    s += `<rect x="${x + 44}" y="${bot}" width="${len - 88}" height="5" rx="1" fill="#33373c"/>`;
+    s += bogie(x + 26) + bogie(x + len - 26);
+    return s;
+  };
+  return `<svg viewBox="0 0 404 78" width="280" height="54" aria-hidden="true">
+  <defs>
+    <linearGradient id="${g}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#eceff2"/><stop offset="1" stop-color="#c5cbd2"/></linearGradient>
+    <linearGradient id="${g}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${door}"/><stop offset="1" stop-color="${door}" stop-opacity=".78"/></linearGradient>
+    <linearGradient id="${g}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d4c5c"/><stop offset="1" stop-color="#121820"/></linearGradient>
+  </defs>
+  <rect x="190" y="${top + 12}" width="12" height="${bot - top - 18}" fill="#2a2d31"/>
+  ${car(2, 190, false)}${car(200, 200, true)}</svg>`;
+}
+
 let apTimer = null;
 function renderApproach() {
   const box = $('#approach'); if (!box) return;
@@ -589,7 +651,7 @@ function renderApproach() {
   if (!pick.length) { box.innerHTML = ''; return; }
   box.innerHTML = pick.map((x, i) => {
     const isBus = S.tab === 'bus', lid = x.lineId;
-    const art = isBus ? busSide(x.lineName) : trainSide(isTubeLine(lid) ? '#d6262f' : colorOf(lid), colorOf(lid));
+    const art = isBus ? busSide(x.lineName) : trainArt(lid, cleanName(x.destinationName || x.towards));
     const plat = isBus ? (S.stop.letter ? 'Stop ' + S.stop.letter : 'The stop') : (/^\w{1,3}$/.test(x.platformName || '') ? 'Platform ' + x.platformName : x.platformName || 'Platform');
     return `<div class="appr${isBus ? ' bus' : ''}" data-k="${i}">
       <div class="aphead"><span><b>${esc(isBus ? x.lineName : lineName(lid))}</b> to ${esc(cleanName(x.destinationName || x.towards))}</span><span class="apm"></span></div>
@@ -605,7 +667,7 @@ function tickApproach() {
     const x = box._pick[+el.dataset.k]; if (!x) return;
     const rem = secsLeft(x), win = S.tab === 'bus' ? 240 : 150;
     const f = 1 - Math.max(0, Math.min(1, rem / win));
-    el.querySelector('.apveh').style.left = `calc((100% - var(--vw)) * ${f.toFixed(3)})`;
+    el.querySelector('.apveh').style.left = `calc(12px + (100% - var(--vw) - 24px) * ${f.toFixed(3)})`;
     el.querySelector('.apm').textContent = rem <= 20 ? (S.tab === 'bus' ? 'At the stop' : 'At the platform') : rem < 60 ? 'Arriving' : Math.round(rem / 60) + ' min';
     el.querySelector('.apfrom').textContent = rem > win ? 'On its way' : (x.currentLocation || '');
     el.classList.toggle('arrived', rem <= 20);
