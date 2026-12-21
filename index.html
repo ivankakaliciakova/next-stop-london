@@ -88,6 +88,25 @@ dialog{border:0;border-radius:10px;padding:20px;max-width:440px;background:var(-
 dialog::backdrop{background:#0006}
 dialog input{width:100%;font-size:16px;padding:10px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);margin:8px 0}
 .leaflet-container{font:inherit}
+.vmark{position:relative;width:40px;height:40px;display:grid;place-items:center;transform:scale(var(--vs,1))}
+.vbody{display:block;line-height:0;filter:drop-shadow(0 1px 2px #0008)}
+.vmark.here .vbody{filter:drop-shadow(0 0 5px #ffd54a) drop-shadow(0 1px 2px #0008)}
+.vtag{position:absolute;left:29px;top:3px;background:#e1251b;color:#fff;font:800 11px/16px Archivo,sans-serif;padding:0 5px;border-radius:8px;border:1.5px solid #fff;white-space:nowrap;box-shadow:0 1px 3px #0006}
+.vtag.hereTag{background:#111}
+.appr{--vw:150px;background:var(--soft);border-radius:8px;padding:10px 12px 0;margin:8px 0;overflow:hidden}
+.appr.bus{--vw:96px}
+.aphead{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.apm{font-weight:800;white-space:nowrap}
+.appr.arrived .apm{color:var(--red)}
+.aptrack{position:relative;height:52px;margin:4px -12px 0;padding:0 12px;border-bottom:5px solid #5a5a5a;background:repeating-linear-gradient(90deg,transparent 0 14px,light-dark(#bdbdbd,#3a3a3a) 14px 18px) bottom/100% 4px no-repeat}
+.aptrack::after{content:'';position:absolute;right:0;bottom:0;width:44%;height:9px;background:light-dark(#c9c9c9,#4a4a4a);border-top:3px solid #f2c200}
+.appr.bus .aptrack::after{width:22%;height:6px;border-top-width:2px}
+.appr.bus .aptrack{height:66px;border-bottom-color:light-dark(#8a8a8a,#555);background:none}
+.aplab{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-top:4px;min-height:20px}
+.apfrom{font-size:12px;color:var(--mut);line-height:1.3}
+.apstn{flex:none;font-size:12px;font-weight:700;background:light-dark(#fff,#2a2a2a);border:1px solid var(--line);padding:1px 8px;border-radius:4px}
+.apveh{position:absolute;bottom:0;left:12px;line-height:0;transition:left 1s linear;margin-left:12px;z-index:1}
+@media(prefers-reduced-motion:reduce){.apveh{transition:none}}
 .save{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 14px;min-height:40px;font-weight:700;margin:-4px 0 8px}
 .save[aria-pressed=true]{background:#ffd54a;border-color:#ffd54a;color:#111}
 .favs .star{font-size:20px;width:30px;text-align:center;color:var(--mut)}
@@ -188,7 +207,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '1.0 (10)';
+const APP_VERSION = '1.0 (11)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -333,9 +352,11 @@ $('#meBtn').onclick = async () => {
   } catch (e) { b.textContent = 'Location off'; setTimeout(() => b.textContent = 'My location', 3000); }
 };
 const layers = { route: L.layerGroup().addTo(map), stops: L.layerGroup().addTo(map), veh: L.layerGroup().addTo(map), me: L.layerGroup().addTo(map) };
-const clearMap = () => { layers.route.clearLayers(); layers.stops.clearLayers(); layers.veh.clearLayers(); };
+const clearMap = () => { layers.route.clearLayers(); layers.stops.clearLayers(); layers.veh.clearLayers(); VEH.clear(); };
 setTimeout(() => map.invalidateSize(), 200);
 addEventListener('resize', () => map.invalidateSize());
+const vehScale = () => { const z = map.getZoom(); document.documentElement.style.setProperty('--vs', z <= 11 ? .5 : z <= 12 ? .62 : z <= 13 ? .78 : 1); };
+map.on('zoomend', vehScale); vehScale();
 
 /* route geometry + stop order for both directions */
 const routeMem = {};
@@ -401,36 +422,194 @@ async function drawLine(lineId, onStop) {
 }
 
 /* place each vehicle between the stop before its next stop and its next stop */
+/* ---------- live vehicles that move along the track ----------
+   TfL gives each train or bus a "next stop" and the seconds until it gets there.
+   Each vehicle is placed on the real track between its previous stop and its next one,
+   and slides forward every frame as that time counts down. New data every 30 s nudges it. */
+const VEH = new Map();
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mDist = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 69300);
+const segCache = new WeakMap();
+function segPath(info, P, N) {
+  let c = segCache.get(info); if (!c) segCache.set(info, c = {});
+  const key = P + '>' + N; if (c[key]) return c[key];
+  const a = info.pos[P], b = info.pos[N];
+  let best = null;
+  for (const line of info.lines) {
+    let ia = -1, da = 1e9, ib = -1, db = 1e9;
+    for (let i = 0; i < line.length; i++) {
+      const d1 = mDist(line[i], a); if (d1 < da) { da = d1; ia = i; }
+      const d2 = mDist(line[i], b); if (d2 < db) { db = d2; ib = i; }
+    }
+    if (!best || da + db < best.s) best = { s: da + db, line, ia, ib, da, db };
+  }
+  let path;
+  if (best && best.da < 400 && best.db < 400 && best.ia !== best.ib) {
+    const lo = Math.min(best.ia, best.ib), hi = Math.max(best.ia, best.ib);
+    path = best.line.slice(lo, hi + 1);
+    if (best.ia > best.ib) path.reverse();
+    path = [a, ...path, b];
+  } else path = [a, b];
+  const cum = [0];
+  for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + mDist(path[i - 1], path[i]));
+  return c[key] = { path, cum, len: cum[cum.length - 1] };
+}
+function alongPath(seg, s) {
+  const { path, cum } = seg;
+  let i = 1; while (i < path.length - 1 && cum[i] < s) i++;
+  const p = path[i - 1], q = path[i], span = cum[i] - cum[i - 1] || 1;
+  const t = Math.max(0, Math.min(1, (s - cum[i - 1]) / span));
+  const deg = Math.atan2((q[1] - p[1]) * 0.6225, q[0] - p[0]) * 180 / Math.PI; // 0.6225 = cos(51.5°)
+  return { ll: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], deg };
+}
+
+// a small train seen from above, front at the top; turned to face the way it's going
+const trainTop = (front, stripe) => `<svg viewBox="0 0 14 40" width="14" height="40" aria-hidden="true">
+  <rect x="1.5" y="3" width="11" height="35.5" rx="3.5" fill="#f4f4f4" stroke="#111" stroke-width="1.2"/>
+  <path d="M1.5 10V7a5.5 5.5 0 0 1 5.5-5.5h0A5.5 5.5 0 0 1 12.5 7v3z" fill="${front}" stroke="#111" stroke-width="1.2"/>
+  <rect x="5.6" y="11" width="2.8" height="26.5" fill="${stripe}"/>
+  <path d="M1.5 20.5h11M1.5 29.5h11" stroke="#111" stroke-width=".9"/></svg>`;
+const busTop = `<svg viewBox="0 0 14 32" width="14" height="32" aria-hidden="true">
+  <rect x="1.5" y="1.5" width="11" height="29" rx="3" fill="#e1251b" stroke="#111" stroke-width="1.2"/>
+  <rect x="3.5" y="3.5" width="7" height="4" rx="1.2" fill="#1d2530"/></svg>`;
+const isTubeLine = id => ['bakerloo', 'central', 'circle', 'district', 'hammersmith-city', 'jubilee', 'metropolitan', 'northern', 'piccadilly', 'victoria', 'waterloo-city'].includes(id);
+
+function vehIcon(v) {
+  const isBus = v.bus, here = v.here;
+  const body = isBus ? busTop : trainTop(isTubeLine(v.lineId) ? '#d6262f' : colorOf(v.lineId), colorOf(v.lineId));
+  const tag = isBus ? `<span class="vtag">${esc(v.a.lineName)}</span>` : here ? `<span class="vtag hereTag">${esc(fmtMins(v.a))}</span>` : '';
+  return L.divIcon({ className: '', iconSize: [40, 40], iconAnchor: [20, 20],
+    html: `<div class="vmark${here ? ' here' : ''}"><span class="vbody">${body}</span>${tag}</div>` });
+}
+function vehPopup(v) {
+  const a = v.a, rem = Math.max(0, Math.round(a.timeToStation - (Date.now() - v.t0) / 1000));
+  return `<b>${esc(v.bus ? a.lineName : lineName(v.lineId))} to ${esc(cleanName(a.destinationName || a.towards))}</b><br>` +
+    (a.currentLocation ? esc(a.currentLocation) + '<br>' : '') +
+    `Next: ${esc(cleanName(a.stationName))}, ${rem < 45 ? 'arriving now' : 'in ' + Math.round(rem / 60) + ' min'}` +
+    (v.bus && a.vehicleId ? `<br><small>Bus ${esc(a.vehicleId)}</small>` : '');
+}
+function vehTarget(v, now) {
+  const rem = v.a.timeToStation - (now - v.t0) / 1000;
+  if (!v.seg) return { ll: v.next, deg: v.deg || 0 };
+  const speed = v.bus ? 5 : 11; // metres a second, stops included
+  const dur = Math.max(40, v.seg.len / speed);
+  const f = 1 - Math.max(0, Math.min(1, rem / dur));
+  return alongPath(v.seg, f * v.seg.len);
+}
+let vehTimer = null;
+function vehFrame() {
+  if (document.hidden || !VEH.size) return;
+  const now = Date.now();
+  for (const v of VEH.values()) {
+    const t = vehTarget(v, now);
+    let ll = t.ll;
+    if (v.from && now - v.bs < 2500) { const e = (now - v.bs) / 2500; ll = [v.from[0] + (ll[0] - v.from[0]) * e, v.from[1] + (ll[1] - v.from[1]) * e]; }
+    v.cur = ll; v.deg = t.deg;
+    v.m.setLatLng(ll);
+    const b = v.m.getElement()?.querySelector('.vbody');
+    if (b) b.style.transform = `rotate(${t.deg.toFixed(1)}deg)`;
+  }
+}
+function startVehAnim() { if (!vehTimer) vehTimer = setInterval(vehFrame, REDUCED ? 3000 : 120); }
+
+// which lines to show vehicles for: the chosen line, or every line at a typed station
+function trackedLines() {
+  if (S.line) return [S.line];
+  if (S.tab !== 'bus' && S.stop?.lineIds?.length) return S.stop.lineIds.slice(0, 5).map(id => ((S.trk ||= {})[id] ||= { id, name: lineName(id) }));
+  return [];
+}
+
 async function drawVehicles() {
-  const line = S.line; if (!line || !line.info) return;
-  let arr;
-  try { arr = await api(`/Line/${encodeURIComponent(line.id)}/Arrivals`); } catch { return; }
-  if (S.line !== line) return;
-  S.lineArr = arr; line.dgRender?.();
-  layers.veh.clearLayers();
-  const best = {};
-  for (const a of arr) {
-    const k = (a.vehicleId || a.id) + '|' + (a.direction || '') + '|' + (a.destinationName || '');
-    if (!best[k] || a.timeToStation < best[k].timeToStation) best[k] = a;
-  }
-  const { pos, prev } = line.info, color = colorOf(line.id), isBus = S.tab === 'bus';
-  let n = 0;
-  for (const a of Object.values(best)) {
-    const next = pos[a.naptanId]; if (!next) continue;
-    const pid = (a.direction && prev[a.direction]?.[a.naptanId]) || prev.outbound[a.naptanId] || prev.inbound[a.naptanId];
-    const p = pid && pos[pid];
-    const f = Math.max(0, Math.min(1, a.timeToStation / (isBus ? 180 : 150)));
-    const ll = p ? [next[0] + (p[0] - next[0]) * f, next[1] + (p[1] - next[1]) * f] : next;
-    const html = isBus ? `<div class="veh" style="--c:${color}">${esc(a.lineName)}</div>` : `<div class="veh tube" style="--c:${color}"></div>`;
-    const icon = L.divIcon({ html, className: '', iconSize: isBus ? [40, 20] : [18, 18], iconAnchor: isBus ? [20, 10] : [9, 9] });
-    const where = a.currentLocation ? esc(a.currentLocation) + '<br>' : '';
-    L.marker(ll, { icon, keyboard: false }).bindPopup(
-      `<b>${esc(a.lineName)} to ${esc(cleanName(a.destinationName || a.towards))}</b><br>${where}Next: ${esc(cleanName(a.stationName))} in ${fmtMins(a)}${a.vehicleId && isBus ? '<br><small>Vehicle ' + esc(a.vehicleId) + '</small>' : ''}`
-    ).addTo(layers.veh);
-    n++;
-  }
-  S.vehCount = n;
-  const vc = $('#vehCount'); if (vc) vc.textContent = n ? `${n} ${isBus ? 'buses' : 'trains'} on the map (positions estimated from arrival times)` : '';
+  const lines = trackedLines(); if (!lines.length) return;
+  const ctx = S.line || S.stop;
+  for (const ln of lines) if (!ln.info) ln.info = await routeInfo(ln.id).catch(() => null);
+  const res = await Promise.all(lines.map(ln => ln.info ? api(`/Line/${encodeURIComponent(ln.id)}/Arrivals`).catch(() => null) : null));
+  if ((S.line || S.stop) !== ctx) return;
+  if (S.line && res[0]) { S.lineArr = res[0]; S.line.dgRender?.(); }
+  const isBus = S.tab === 'bus', seen = new Set(), now = Date.now();
+  const hereIds = new Set(S.stop ? (S.stop.ids || [S.stop.id]) : []);
+  lines.forEach((ln, i) => {
+    const arr = res[i]; if (!arr || !ln.info) return;
+    const { pos, prev } = ln.info;
+    const best = {};
+    for (const a of arr) {
+      const k = (a.vehicleId || a.id) + '|' + (a.direction || '') + '|' + (a.destinationName || '');
+      if (!best[k] || a.timeToStation < best[k].timeToStation) best[k] = a;
+    }
+    for (const [k, a] of Object.entries(best)) {
+      const next = pos[a.naptanId]; if (!next) continue;
+      const pid = (a.direction && prev[a.direction]?.[a.naptanId]) || prev.outbound[a.naptanId] || prev.inbound[a.naptanId];
+      const key = ln.id + '|' + k; seen.add(key);
+      const here = hereIds.has(a.naptanId);
+      let v = VEH.get(key);
+      const seg = pid && pos[pid] ? segPath(ln.info, pid, a.naptanId) : null;
+      if (!v) {
+        v = { lineId: ln.id, bus: isBus, a, t0: now, seg, next, here };
+        v.m = L.marker(vehTarget(v, now).ll, { icon: vehIcon(v), keyboard: false, zIndexOffset: here ? 500 : 0 }).bindPopup(() => vehPopup(v)).addTo(layers.veh);
+        VEH.set(key, v);
+      } else {
+        const changed = v.here !== here || (here && fmtMins(v.a) !== fmtMins(a));
+        Object.assign(v, { a, t0: now, seg, next, here, from: v.cur, bs: now });
+        if (changed) { v.m.setIcon(vehIcon(v)); v.m.setZIndexOffset(here ? 500 : 0); }
+      }
+    }
+  });
+  for (const [k, v] of VEH) if (!seen.has(k)) { layers.veh.removeLayer(v.m); VEH.delete(k); }
+  vehFrame(); startVehAnim();
+  const n = VEH.size;
+  const vc = $('#vehCount'); if (vc) vc.textContent = n ? `${n} ${isBus ? 'buses' : 'trains'} on the map, moving live (positions worked out from arrival times)` : '';
+}
+
+/* ---------- "coming into the station": a side view of the next train or bus ---------- */
+const trainSide = (front, band) => `<svg viewBox="0 0 200 48" width="150" height="36" aria-hidden="true">
+  <rect x="2" y="4" width="194" height="36" rx="5" fill="#f4f4f4" stroke="#222" stroke-width="1.5"/>
+  <rect x="2" y="4" width="160" height="4" fill="${band}"/>
+  <rect x="2" y="31" width="160" height="9" fill="#1d3f9e"/>
+  ${[12, 50, 96, 134].map(x => `<rect x="${x}" y="12" width="24" height="12" rx="2" fill="#26303b"/>`).join('')}
+  ${[38, 82, 122].map(x => `<rect x="${x}" y="9" width="10" height="31" fill="${front}" stroke="#222" stroke-width="1"/><rect x="${x + 2}" y="13" width="6" height="9" rx="1" fill="#26303b"/>`).join('')}
+  <path d="M162 4h26a8 8 0 0 1 8 8v28h-34z" fill="${front}" stroke="#222" stroke-width="1.5"/>
+  <rect x="168" y="11" width="22" height="14" rx="3" fill="#26303b"/>
+  <circle cx="191" cy="32" r="2.6" fill="#ffe7a0"/>
+  ${[22, 40, 142, 160].map(x => `<circle cx="${x}" cy="43" r="3.5" fill="#222"/>`).join('')}</svg>`;
+const busSide = route => `<svg viewBox="0 0 120 74" width="96" height="59" aria-hidden="true">
+  <rect x="3" y="3" width="114" height="62" rx="9" fill="#e1251b" stroke="#222" stroke-width="1.5"/>
+  ${[10, 34, 58, 82].map(x => `<rect x="${x}" y="10" width="20" height="14" rx="2" fill="#26303b"/><rect x="${x}" y="33" width="20" height="14" rx="2" fill="#26303b"/>`).join('')}
+  <rect x="104" y="10" width="11" height="37" rx="2" fill="#26303b"/>
+  <rect x="86" y="49" width="12" height="16" fill="#26303b"/>
+  <rect x="100" y="4" width="16" height="5" fill="#111"/><text x="108" y="8.4" font-size="5" font-weight="700" fill="#ffcc33" text-anchor="middle" font-family="sans-serif">${esc(route)}</text>
+  <circle cx="24" cy="66" r="7" fill="#222"/><circle cx="94" cy="66" r="7" fill="#222"/></svg>`;
+
+let apTimer = null;
+function renderApproach() {
+  const box = $('#approach'); if (!box) return;
+  const a = S.arrivals || [];
+  let pick = [];
+  if (S.tab === 'bus') pick = a.slice(0, 2);
+  else { const seenP = new Set(); for (const x of a) { const p = x.platformName || ''; if (!seenP.has(p)) { seenP.add(p); pick.push(x); } if (pick.length === 2) break; } }
+  if (!pick.length) { box.innerHTML = ''; return; }
+  box.innerHTML = pick.map((x, i) => {
+    const isBus = S.tab === 'bus', lid = x.lineId;
+    const art = isBus ? busSide(x.lineName) : trainSide(isTubeLine(lid) ? '#d6262f' : colorOf(lid), colorOf(lid));
+    const plat = isBus ? (S.stop.letter ? 'Stop ' + S.stop.letter : 'The stop') : (/^\w{1,3}$/.test(x.platformName || '') ? 'Platform ' + x.platformName : x.platformName || 'Platform');
+    return `<div class="appr${isBus ? ' bus' : ''}" data-k="${i}">
+      <div class="aphead"><span><b>${esc(isBus ? x.lineName : lineName(lid))}</b> to ${esc(cleanName(x.destinationName || x.towards))}</span><span class="apm"></span></div>
+      <div class="aplab"><span class="apfrom"></span><span class="apstn">${esc(plat)}</span></div>
+      <div class="aptrack"><div class="apveh">${art}</div></div></div>`;
+  }).join('');
+  box._pick = pick;
+  tickApproach();
+}
+function tickApproach() {
+  const box = $('#approach'); if (!box?._pick) return;
+  box.querySelectorAll('.appr').forEach(el => {
+    const x = box._pick[+el.dataset.k]; if (!x) return;
+    const rem = secsLeft(x), win = S.tab === 'bus' ? 240 : 150;
+    const f = 1 - Math.max(0, Math.min(1, rem / win));
+    el.querySelector('.apveh').style.left = `calc((100% - var(--vw)) * ${f.toFixed(3)})`;
+    el.querySelector('.apm').textContent = rem <= 20 ? (S.tab === 'bus' ? 'At the stop' : 'At the platform') : rem < 60 ? 'Arriving' : Math.round(rem / 60) + ' min';
+    el.querySelector('.apfrom').textContent = rem > win ? 'On its way' : (x.currentLocation || '');
+    el.classList.toggle('arrived', rem <= 20);
+  });
 }
 
 /* ---------- arrivals ---------- */
@@ -459,7 +638,7 @@ async function loadArrivals() {
     S.arrivals = a.filter(x => secsLeft(x) > -60).sort((x, y) => secsLeft(x) - secsLeft(y));
     S.err = ''; S.updated = Date.now();
   } catch (e) { S.err = e.message; }
-  renderBoard();
+  renderBoard(); renderApproach();
 }
 
 function renderBoard() {
@@ -496,8 +675,9 @@ function startTimers() {
   stopTimers();
   refreshTimer = setInterval(() => { if (document.hidden) return; loadArrivals(); drawVehicles(); }, 30000);
   tickTimer = setInterval(renderBoard, 10000);
+  apTimer = setInterval(tickApproach, REDUCED ? 5000 : 1000);
 }
-function stopTimers() { clearInterval(refreshTimer); clearInterval(tickTimer); }
+function stopTimers() { clearInterval(refreshTimer); clearInterval(tickTimer); clearInterval(apTimer); }
 
 /* ---------- views ---------- */
 const P = () => $('#panel');
@@ -643,7 +823,7 @@ function arrivalsView(stop, only) {
     : [{ t: tabName, fn: linesView }, { t: stop.label }];
   const lineNames = (stop.lineIds || []).map(l => l === 'hammersmith-city' ? 'Hammersmith & City' : l === 'waterloo-city' ? 'Waterloo & City' : l === 'dlr' ? 'DLR' : l === 'elizabeth' ? 'Elizabeth line' : l[0].toUpperCase() + l.slice(1)).join(' · ');
   const sub = S.tab === 'bus' ? (stop.letter ? `Stop ${esc(stop.letter)}` : '') + (stop.sms ? ` · code ${esc(stop.sms)}` : '') + (stop.towards ? ` · towards ${esc(stop.towards)}` : '') : esc(line ? line.name : lineNames);
-  P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="board"></div>
+  P().innerHTML = crumb(back) + `<h2>${esc(stop.label)}</h2><p class="note">${sub}</p><p class="note" id="vehCount"></p><div id="approach"></div><div id="board"></div>
     <button class="btn alt" id="planFrom" style="margin-top:12px;width:100%">Plan a journey from here</button>`;
   P().querySelector('h2').insertAdjacentHTML('afterend', `<button class="save" id="favBtn" aria-pressed="${isFav()}">${isFav() ? '★ Saved' : '☆ Save'}</button>`);
   $('#favBtn').onclick = () => { const on = toggleFav(); $('#favBtn').setAttribute('aria-pressed', on); $('#favBtn').textContent = on ? '★ Saved' : '☆ Save'; };
@@ -658,7 +838,7 @@ function arrivalsView(stop, only) {
     if (S.stop !== stop) return;
     for (const seg of info.lines) L.polyline(seg, { color: colorOf(l), weight: 4, opacity: .8 }).addTo(layers.route);
   }).catch(() => {});
-  renderBoard(); loadArrivals(); startTimers();
+  renderBoard(); loadArrivals(); startTimers(); drawVehicles();
 }
 
 /* ---------- buses ---------- */
