@@ -220,6 +220,7 @@ h1 .logo{width:22px;height:22px;margin-right:8px;position:relative;top:-1px}
 .cm .skel{background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(255,255,255,.16),rgba(255,255,255,.06)) 0 0/200% 100%}
 .group .fl input{background:var(--soft)}
 .group .sugg{margin:0 12px 8px;background:var(--soft)}
+.vol{flex:1;accent-color:var(--red);min-height:30px}
 .cmset{display:block;width:100%;text-align:start;border:0;border-radius:16px;background:var(--card);padding:14px 16px;margin:4px 0 12px;font-weight:600;color:var(--red)}
 .cmset small{display:block;color:var(--mut);font-weight:400;font-size:13px;margin-top:2px}
 
@@ -332,7 +333,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '1.3 (17)';
+const APP_VERSION = '1.3 (18)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -886,7 +887,11 @@ setInterval(() => { if (!document.hidden) tickCommute(); }, 15000);
 setInterval(() => { if (!document.hidden && $('#commute .cm')) commuteCard(); }, 120000);
 
 /* ---------- platform sounds: a chime, then an announcement ---------- */
-const soundOn = () => store.get('nsl_sound', 'on') !== 'off';
+// off, chime (no voice) or voice; older versions stored 'on'
+const soundMode = () => { const m = store.get('nsl_sound', 'voice'); return m === 'on' ? 'voice' : m; };
+const soundOn = () => soundMode() !== 'off';
+const soundVol = () => Math.min(1, Math.max(.05, +store.get('nsl_vol', '0.35') || .35));
+function setSound(m) { if (m === 'off' && soundOn()) store.set('nsl_sound_last', soundMode()); store.set('nsl_sound', m); }
 let actx = null;
 function primeSound() {   // browsers only allow sound after a tap, so get ready on one
   try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {}
@@ -899,7 +904,7 @@ function chime() {
     const o = actx.createOscillator(), g = actx.createGain();
     o.type = 'sine'; o.frequency.value = f;
     g.gain.setValueAtTime(0, t0 + dt);
-    g.gain.linearRampToValueAtTime(.22, t0 + dt + .02);
+    g.gain.linearRampToValueAtTime(.25 * soundVol(), t0 + dt + .02);
     g.gain.exponentialRampToValueAtTime(.0008, t0 + dt + 1.1);
     o.connect(g).connect(actx.destination); o.start(t0 + dt); o.stop(t0 + dt + 1.2);
   });
@@ -909,13 +914,14 @@ function say(text) {
     const u = new SpeechSynthesisUtterance(text);
     const v = speechSynthesis.getVoices().find(x => x.lang === 'en-GB') || speechSynthesis.getVoices().find(x => /^en/.test(x.lang));
     if (v) u.voice = v;
-    u.lang = 'en-GB'; u.rate = .93; u.pitch = 1;
+    u.lang = 'en-GB'; u.rate = .9; u.pitch = .95; u.volume = soundVol();
     speechSynthesis.speak(u);
   } catch {}
 }
 function announce(text) {
   if (!soundOn()) return;
-  chime(); setTimeout(() => say(text), 1500);
+  chime();
+  if (soundMode() === 'voice') setTimeout(() => say(text), 1500);
 }
 const heard = new Set();
 let lastAnnounce = 0;
@@ -934,7 +940,7 @@ function checkAnnouncements() {
     }
     if (!isBus && rem <= 0 && rem > -25 && !heard.has(k + 'g') && heard.has(k + 'a')) {
       heard.add(k + 'g'); lastAnnounce = Date.now();
-      setTimeout(() => soundOn() && say('Please take care when boarding.'), 4000);
+      setTimeout(() => soundMode() === 'voice' && say('Please take care when boarding.'), 4000);
       return;
     }
   }
@@ -1158,7 +1164,7 @@ function arrivalsView(stop, only) {
   P().querySelector('h2').insertAdjacentHTML('afterend', `<button class="save" id="favBtn" aria-pressed="${isFav()}">${isFav() ? '★ Saved' : '☆ Save'}</button>`);
   const sndHtml = () => soundOn() ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg> Sound' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg> Muted';
   $('#favBtn').insertAdjacentHTML('afterend', `<button class="save" id="sndBtn" aria-pressed="${soundOn()}" aria-label="Platform sounds">${sndHtml()}</button>`);
-  $('#sndBtn').onclick = () => { store.set('nsl_sound', soundOn() ? 'off' : 'on'); primeSound(); buzz(); $('#sndBtn').innerHTML = sndHtml(); $('#sndBtn').setAttribute('aria-pressed', soundOn()); if (!soundOn()) try { speechSynthesis.cancel(); } catch {} };
+  $('#sndBtn').onclick = () => { setSound(soundOn() ? 'off' : store.get('nsl_sound_last', 'voice')); primeSound(); buzz(); $('#sndBtn').innerHTML = sndHtml(); $('#sndBtn').setAttribute('aria-pressed', soundOn()); if (!soundOn()) try { speechSynthesis.cancel(); } catch {} };
   primeSound();
   $('#favBtn').onclick = () => { const on = toggleFav(); $('#favBtn').setAttribute('aria-pressed', on); $('#favBtn').textContent = on ? '★ Saved' : '☆ Save'; };
   bindCrumb(back);
@@ -1540,8 +1546,10 @@ async function settingsView() {
     </div>
     <h3>Sounds</h3>
     <div class="group">
-      <label class="item"><span>Platform sounds<small>A chime and an announcement when your train or bus is coming.</small></span><input type="checkbox" class="switch" id="sndSw"${soundOn() ? ' checked' : ''}></label>
-      <div class="item"><span>Hear an example</span><button class="link" id="sndTest" type="button">Play</button></div>
+      <div class="item"><span>When your train or bus is coming</span></div>
+      <div class="item"><div class="chips seg" id="sndSeg" style="margin:0">${[['off', 'Off'], ['chime', 'Chime'], ['voice', 'Chime + voice']].map(([k, t]) => `<button type="button" data-sm="${k}" aria-pressed="${soundMode() === k}">${t}</button>`).join('')}</div></div>
+      <div class="item"><span style="flex:none">Volume</span><input type="range" class="vol" id="sndVol" min="5" max="100" step="5" value="${Math.round(soundVol() * 100)}" aria-label="Sound volume"></div>
+      <div class="item"><span>Hear it</span><button class="link" id="sndTest" type="button">Play</button></div>
     </div>
     <h3>Saved stops</h3>
     <div class="group">
@@ -1618,8 +1626,19 @@ async function settingsView() {
     };
   };
   cmWire('cmHome', 'cmHomeS', 'home'); cmWire('cmWork', 'cmWorkS', 'work');
-  $('#sndSw').onchange = e => { store.set('nsl_sound', e.target.checked ? 'on' : 'off'); primeSound(); buzz(); };
-  $('#sndTest').onclick = () => { primeSound(); const was = soundOn(); store.set('nsl_sound', 'on'); announce('The train now approaching platform 1 is for Cockfosters.'); store.set('nsl_sound', was ? 'on' : 'off'); };
+  $('#sndSeg').querySelectorAll('[data-sm]').forEach(b => b.onclick = () => {
+    setSound(b.dataset.sm); primeSound(); buzz();
+    $('#sndSeg').querySelectorAll('[data-sm]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (!soundOn()) try { speechSynthesis.cancel(); } catch {}
+  });
+  $('#sndVol').oninput = e => store.set('nsl_vol', String(e.target.value / 100));
+  $('#sndTest').onclick = () => {
+    primeSound(); try { speechSynthesis.cancel(); } catch {}
+    const was = store.get('nsl_sound', 'voice');
+    if (!soundOn()) store.set('nsl_sound', 'voice');
+    announce('The train now approaching platform 1 is for Cockfosters.');
+    store.set('nsl_sound', was);
+  };
   // throw away the saved copy of the app and load it fresh from the web
   if ($('#updBtn')) $('#updBtn').onclick = async () => {
     $('#updBtn').textContent = 'Reloading…';
