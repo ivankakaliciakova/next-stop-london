@@ -224,6 +224,32 @@ h1 .logo{width:22px;height:22px;margin-right:8px;position:relative;top:-1px}
 .cmset{display:block;width:100%;text-align:start;border:0;border-radius:16px;background:var(--card);padding:14px 16px;margin:4px 0 12px;font-weight:600;color:var(--red)}
 .cmset small{display:block;color:var(--mut);font-weight:400;font-size:13px;margin-top:2px}
 
+.ride{background:var(--card);border-radius:20px;padding:14px 16px;box-shadow:inset 6px 0 0 #e1251b}
+.ride>small{color:var(--mut);font-size:13px;font-weight:600}
+.rnext{display:flex;align-items:center;gap:10px;margin:4px 0 6px}
+.rnext b{font-size:24px;letter-spacing:-.02em;flex:1;line-height:1.15}
+.rmin{font-weight:700;font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rdest{font-size:14px;color:var(--mut)}
+.rdest b{color:var(--ink)}
+.letter.sm{min-width:26px;height:26px;border-radius:13px;font-size:12px;padding:0 5px}
+.rstops{list-style:none;margin:10px 0 0;padding:6px 0;background:var(--card);border-radius:18px}
+.rstops li>button,.rstops li.past{display:grid;grid-template-columns:42px 22px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:50px;border:0;background:none;text-align:start;padding:0 14px;color:inherit}
+.rstops button:active{background:var(--soft)}
+.rstops .t{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.rstops .rail{position:relative;align-self:stretch;display:grid;place-items:center}
+.rstops .rail::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:6px;margin-left:-3px;background:#e1251b}
+.rstops li:first-child .rail::before{top:50%}
+.rstops li:last-child .rail::before{bottom:50%}
+.rstops .rail i{position:relative;width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid #e1251b}
+.rstops .nm{display:flex;align-items:center;gap:8px;font-size:15px}
+.rstops .rm{font-size:13px;font-weight:600;color:var(--mut);white-space:nowrap}
+.rstops li.past{opacity:.45}
+.rstops li.past .rail::before{background:var(--mut)}
+.rstops li.past .rail i{border-color:var(--mut)}
+.rstops li.nx .nm{font-weight:700}
+.rstops li.nx .rail i{background:#e1251b;box-shadow:0 0 0 5px rgba(225,37,27,.22)}
+.rstops li.mine .rail i{width:18px;height:18px;border-color:var(--ink)}
+
 /* line diagram */
 .dg{list-style:none;margin:8px 0 0;padding:6px 0;background:var(--card);border-radius:18px}
 .dg li button{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:46px;border:0;background:none;text-align:start;padding:0 14px}
@@ -333,7 +359,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '1.3 (19)';
+const APP_VERSION = '1.4 (20)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -1025,7 +1051,7 @@ function go(tab) {
   S.tab = tab; store.set('nsl_tab', tab);
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   S.line = null; S.stop = null; stopTimers(); clearMap();
-  S.tracking = null;
+  S.tracking = null; S.ride = null;
   if (tab === 'bus') busHome(); else if (tab === 'plan') planView(); else if (tab === 'settings') settingsView(); else linesView();
 }
 
@@ -1185,7 +1211,7 @@ function arrivalsView(stop, only) {
 /* ---------- buses ---------- */
 function busHome() {
   S.line = null; S.stop = null; S.busTitle = ''; stopTimers(); clearMap();
-  P().innerHTML = `<h2>Buses</h2><div id="commute"></div>${favsHtml('bus')}
+  P().innerHTML = `<h2>Buses</h2><div id="commute"></div><button class="cmset" type="button" id="onBus">I'm on a bus<small>Follow it and see the stops ahead</small></button>${favsHtml('bus')}
     <form id="codeForm" class="two">
       <label>Route number<input id="br" placeholder="e.g. 25" autocomplete="off" autocapitalize="characters" value="${esc(store.get('nsl_br', ''))}"></label>
       <label>Stop code<input id="bc" placeholder="e.g. KA" autocomplete="off" autocapitalize="characters" value="${esc(store.get('nsl_bc', ''))}"></label>
@@ -1198,6 +1224,7 @@ function busHome() {
     <h3>Popular</h3><div class="chips" id="pop">${['73','38','25','148','12','N29','24','159'].map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
     `;
   bindFavs(); commuteCard();
+  $('#onBus').onclick = onBusStart;
   $('#codeForm').onsubmit = e => { e.preventDefault(); const r = $('#br').value.trim(), c = $('#bc').value.trim(); store.set('nsl_br', r); store.set('nsl_bc', c); busGo(r, c); };
   $('#busForm').onsubmit = e => { e.preventDefault(); const q = $('#bq').value.trim(); if (!q) return; store.set('nsl_bq', q); busSearch(q); };
   $('#pop').querySelectorAll('[data-r]').forEach(b => b.onclick = () => busRoute(b.dataset.r));
@@ -1655,20 +1682,20 @@ async function settingsView() {
 }
 
 /* ---------- follow one train or bus ---------- */
-function trackVehicle(key) {
+function trackVehicle(key, render = renderTrack) {
   const v = VEH.get(key); if (!v) return;
   const st = S.stop, only = S.busOnly, ln = S.line, tab = S.tab;
   const back = st ? () => arrivalsView(st, only)
     : tab === 'bus' && ln ? () => busRoute(ln.id)
     : ln ? () => stationsView({ id: ln.id, name: ln.name, lineStatuses: [ln.status].filter(Boolean) })
     : () => go(tab);
-  S.tracking = { key, vid: v.a.vehicleId, dest: v.a.destinationName, lineId: v.lineId, bus: v.bus, back };
+  S.tracking = { key, vid: v.a.vehicleId, dest: v.a.destinationName, lineId: v.lineId, bus: v.bus, back, render };
   if (isFull()) setFull(false);
   stopTimers();
-  refreshTimer = setInterval(async () => { if (document.hidden) return; await drawVehicles(); renderTrack(); }, 30000);
-  tickTimer = setInterval(renderTrack, 10000);
+  refreshTimer = setInterval(async () => { if (document.hidden) return; await drawVehicles(); S.tracking?.render(); }, 30000);
+  tickTimer = setInterval(() => S.tracking?.render(), 10000);
   focusMap(v.cur || vehTarget(v, Date.now()).ll, Math.max(map.getZoom(), 15));
-  renderTrack();
+  render(true);
 }
 function stopTracking() {
   const t = S.tracking; if (!t) return;
@@ -1718,8 +1745,10 @@ function renderTrack() {
       <div class="big">${esc(a.currentLocation || ('On the way to ' + cleanName(a.stationName)))}</div></div>
     <h3>Next stops</h3>
     <ol class="steps">${stops.slice(0, 14).map(x => `<li><span class="t">${esc(hhmm(x))}</span><span class="n" style="--c:${color}"></span><span><b>${esc(cleanName(x.stationName))}</b><small>${esc(fmtMins(x) === 'due' ? 'Arriving now' : 'in ' + fmtMins(x))}${x.platformName && !t.bus ? ' · ' + esc(x.platformName) : ''}</small></span></li>`).join('') || '<li><span></span><span></span><span>No more stops predicted.</span></li>'}</ol>
-    <button class="btn alt" id="trStop" style="width:100%;margin-top:14px">Stop tracking</button>`;
+    ${t.bus ? '<button class="btn" id="trRide" style="width:100%;margin-top:14px">I\'m on this bus</button>' : ''}
+    <button class="btn alt" id="trStop" style="width:100%;margin-top:10px">Stop tracking</button>`;
   $('#trBack').onclick = stopTracking; $('#trStop').onclick = stopTracking;
+  if ($('#trRide')) $('#trRide').onclick = () => { const v = trackedVeh(); if (v) ride(v); };
 }
 // keep the map on the followed vehicle, unless you've just moved the map yourself
 let lastPan = 0, userMoved = 0;
@@ -1730,6 +1759,147 @@ function followTracked(now) {
   lastPan = now;
   focusMap(v.cur);
 }
+
+/* ---------- on a bus: follow the bus you're riding and the stops ahead ---------- */
+function onBusStart() {
+  S.line = null; S.stop = null; S.tracking = null; S.ride = null; stopTimers(); clearMap();
+  const back = [{ t: 'Buses', fn: busHome }, { t: 'On a bus' }];
+  P().innerHTML = crumb(back) + `<h2>On a bus</h2>
+    <form class="search" id="obForm"><input id="obRoute" placeholder="Route number, e.g. 25" aria-label="Route number" autocomplete="off" autocapitalize="characters" enterkeyhint="search" value="${esc(store.get('nsl_obr', ''))}"><button class="btn">Find</button></form>
+    <div id="obRes"></div>`;
+  bindCrumb(back);
+  $('#obForm').onsubmit = e => {
+    e.preventDefault();
+    const r = $('#obRoute').value.trim().toLowerCase().replace(/^route\s*/, '').replace(/\s+/g, '');
+    if (!r) return;
+    store.set('nsl_obr', r); findMyBus(r);
+  };
+  if (store.get('nsl_obr', '')) $('#obRoute').select();
+}
+
+async function findMyBus(route) {
+  const out = $('#obRes');
+  out.innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  let me = null;
+  try { me = await locate(); } catch {}
+  const line = S.line = { id: route, name: route.toUpperCase() };
+  line.info = await routeInfo(route).catch(() => null);
+  if (S.line !== line) return;
+  if (!line.info?.lines.length) { S.line = null; out.innerHTML = `<p class="note">Couldn't find route ${esc(route.toUpperCase())}.</p>`; return; }
+  clearMap();
+  for (const seg of line.info.lines) glowLine(seg, { color: '#e1251b', weight: 5, opacity: .9 });
+  await drawVehicles();
+  if (S.line !== line || !$('#obRes')) return;
+  const now = Date.now();
+  const buses = [...VEH.values()].filter(v => v.bus && v.a.vehicleId)
+    .map(v => ({ v, d: me ? me.distanceTo(v.cur || vehTarget(v, now).ll) : null }))
+    .sort((a, b) => (a.d ?? 0) - (b.d ?? 0))
+    .slice(0, me ? 4 : 12);
+  if (!buses.length) { out.innerHTML = `<p class="note">No route ${esc(route.toUpperCase())} buses running right now.</p>`; return; }
+  const far = me && buses[0].d > 800;
+  const dist = d => d < 1000 ? Math.round(d) + ' m away' : (d / 1000).toFixed(1) + ' km away';
+  out.innerHTML = `<h3>${me ? 'Which one are you on?' : 'Pick your bus'}</h3>
+    ${far ? '<p class="note">None of them is close to you yet. Pick the one you\'re waiting for or on.</p>' : ''}
+    <ul class="list">` + buses.map(({ v, d }, i) => `<li><button data-b="${i}"><span class="letter">${esc(v.a.lineName)}</span>
+      <span>To ${esc(cleanName(v.a.destinationName))}<span class="sub">Next stop ${esc(cleanName(v.a.stationName))}${d != null ? ' · ' + dist(d) : ''}${i === 0 && me && !far ? ' · <b>probably yours</b>' : ''}</span></span></button></li>`).join('') + '</ul>' +
+    (me ? '' : '<p class="note">Turn on location in Settings and the app can pick out your bus.</p>');
+  out.querySelectorAll('[data-b]').forEach(b => b.onclick = () => ride(buses[+b.dataset.b].v));
+  if (me) map.fitBounds(L.latLngBounds([[me.lat, me.lng], buses[0].v.cur || buses[0].v.next]), { padding: [60, 60], maxZoom: 16 });
+}
+
+function ride(v) {
+  primeSound();
+  S.ride = { vid: v.a.vehicleId, route: v.lineId, name: v.a.lineName, to: v.a.destinationName, dest: null, passed: [], lastNext: null, every: store.get('nsl_every', 'off') === 'on' };
+  trackVehicle(v.key, renderRide);
+  S.tracking.back = () => { S.ride = null; busHome(); };
+}
+
+const hhmm = x => new Date(x.expectedArrival).toTimeString().slice(0, 5);
+async function renderRide(force) {
+  const R = S.ride, t = S.tracking; if (!R || !t) return;
+  if (force === true || !R.preds || Date.now() - R.t > 20000) {
+    try {
+      const p = await api(`/Vehicle/${encodeURIComponent(R.vid)}/Arrivals`);
+      if (S.ride !== R) return;
+      R.preds = p.filter(x => String(x.lineId).toLowerCase() === R.route).sort((a, b) => a.timeToStation - b.timeToStation);
+      R.t = Date.now();
+    } catch {}
+  }
+  if (S.ride !== R) return;
+  const preds = (R.preds || []).filter(x => secsLeft(x) > -20);
+  const next = preds[0];
+
+  // stops it has gone past drop out of the predictions; keep them to show greyed out
+  if (R.lastNext && (!next || R.lastNext.naptanId !== next.naptanId)) {
+    if (!R.passed.some(p => p.naptanId === R.lastNext.naptanId)) R.passed.push(R.lastNext);
+  }
+  if (next && (!R.lastNext || R.lastNext.naptanId !== next.naptanId)) {
+    R.lastNext = next;
+    if (R.every && !(R.dest && next.naptanId === R.dest.id)) announce(`Next stop: ${cleanName(next.stationName)}.`);
+  }
+  if (R.dest && next && next.naptanId === R.dest.id && !R.alerted) {
+    R.alerted = true;
+    announce(`The next stop is ${cleanName(next.stationName)}. This is your stop.`);
+    buzz(); try { navigator.vibrate?.([200, 100, 200]); } catch {}
+    toast(`Your stop is next: ${cleanName(next.stationName)}`);
+  }
+
+  // keep the bus marked on the map
+  const v = trackedVeh();
+  document.querySelectorAll('.vmark.tracked').forEach(e => e.classList.remove('tracked'));
+  v?.m.getElement()?.querySelector('.vmark')?.classList.add('tracked');
+
+  const scroll = $('#panel').scrollTop;
+  const letter = x => x.platformName && x.platformName !== 'null' ? `<span class="letter sm">${esc(x.platformName)}</span>` : '<span class="letter sm">•</span>';
+  const destIdx = R.dest ? preds.findIndex(x => x.naptanId === R.dest.id) : -1;
+  let head;
+  if (!next) head = `<div class="track gone"><b>End of the route</b><p class="note" style="margin:6px 0 0">This bus has no more stops predicted.</p></div>`;
+  else head = `<div class="ride">
+      <small>Next stop</small>
+      <div class="rnext">${letter(next)}<b>${esc(cleanName(next.stationName))}</b><span class="rmin">${esc(fmtMins(next) === 'due' ? 'Now' : fmtMins(next))}</span></div>
+      ${R.dest ? (destIdx >= 0
+        ? `<div class="rdest">Your stop: <b>${esc(R.dest.name)}</b> · ${destIdx === 0 ? 'next' : `${destIdx + 1} stops, ${esc(fmtMins(preds[destIdx]))}`}</div>`
+        : `<div class="rdest">Your stop: <b>${esc(R.dest.name)}</b>${R.passed.some(p => p.naptanId === R.dest.id) ? ' · passed' : ''}</div>`)
+        : '<div class="rdest">Tap your stop below to be told before you get there.</div>'}
+    </div>`;
+  P().innerHTML = `<div class="crumb"><button type="button" id="trBack">Buses</button></div>
+    <h2>${esc(R.name)} to ${esc(cleanName(R.to))}</h2>
+    ${head}
+    <div class="chips" style="margin-top:12px"><button type="button" id="rEvery" aria-pressed="${R.every}">Announce every stop</button></div>
+    <ol class="rstops">
+      ${R.passed.slice(-3).map(x => `<li class="past"><span class="t">${esc(hhmm(x))}</span><span class="rail"><i></i></span><span class="nm">${esc(cleanName(x.stationName))}</span></li>`).join('')}
+      ${preds.map((x, i) => `<li class="${i === 0 ? 'nx' : ''}${R.dest && x.naptanId === R.dest.id ? ' mine' : ''}"><button type="button" data-p="${i}"><span class="t">${esc(hhmm(x))}</span><span class="rail"><i></i></span><span class="nm">${letter(x)}${esc(cleanName(x.stationName))}${R.dest && x.naptanId === R.dest.id ? '<span class="tag">Your stop</span>' : ''}</span><span class="rm">${esc(fmtMins(x) === 'due' ? 'now' : fmtMins(x))}</span></button></li>`).join('')}
+    </ol>
+    <button class="btn alt" id="rOff" style="width:100%;margin-top:14px">I've got off</button>`;
+  $('#panel').scrollTop = scroll;
+  $('#trBack').onclick = stopRide; $('#rOff').onclick = stopRide;
+  $('#rEvery').onclick = () => { R.every = !R.every; store.set('nsl_every', R.every ? 'on' : 'off'); primeSound(); buzz(); renderRide(); };
+  P().querySelectorAll('[data-p]').forEach(b => b.onclick = () => setRideDest(preds[+b.dataset.p]));
+}
+
+async function setRideDest(x) {
+  const R = S.ride; if (!R || !x) return;
+  primeSound();
+  if (R.dest?.id === x.naptanId) { R.dest = null; cancelRideAlert(); buzz(); return renderRide(); }
+  R.dest = { id: x.naptanId, name: cleanName(x.stationName) }; R.alerted = false;
+  buzz(); toast(`We'll tell you before ${R.dest.name}.`);
+  renderRide();
+  // in the iPhone app, also a notification in case the phone is in your pocket
+  const LN = plugin('LocalNotifications'); if (!LN) return;
+  try {
+    const perm = await LN.requestPermissions(); if (perm.display !== 'granted') return;
+    cancelRideAlert();
+    const at = new Date(new Date(x.expectedArrival).getTime() - 90000);
+    if (at - Date.now() < 15000) return;
+    R.notif = 900000 + Math.floor(Math.random() * 99999);
+    await LN.schedule({ notifications: [{ id: R.notif, title: 'Your stop is coming up', body: `${R.dest.name} in about 2 minutes. Get ready to press the bell.`, schedule: { at, allowWhileIdle: true } }] });
+  } catch {}
+}
+function cancelRideAlert() {
+  const R = S.ride, LN = plugin('LocalNotifications');
+  if (R?.notif && LN) { LN.cancel({ notifications: [{ id: R.notif }] }).catch(() => {}); R.notif = null; }
+}
+function stopRide() { cancelRideAlert(); S.ride = null; stopTracking(); }
 
 /* ---------- journey planner ---------- */
 const PJ = { from: null, to: null }; // { label, param } or { label: 'My location', me: true }

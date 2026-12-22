@@ -1,6 +1,6 @@
 // Keeps the app available offline; live arrivals always come from the network.
 // Bump CACHE with every release so phones pick up the new version.
-const CACHE = 'nsl-v20';
+const CACHE = 'nsl-v21';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './lib/leaflet.js', './lib/leaflet.css'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));
