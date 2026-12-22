@@ -237,17 +237,17 @@ h1 .logo{width:22px;height:22px;margin-right:8px;position:relative;top:-1px}
 .rstops button:active{background:var(--soft)}
 .rstops .t{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
 .rstops .rail{position:relative;align-self:stretch;display:grid;place-items:center}
-.rstops .rail::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:6px;margin-left:-3px;background:#e1251b}
+.rstops .rail::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:6px;margin-left:-3px;background:var(--rc,#e1251b)}
 .rstops li:first-child .rail::before{top:50%}
 .rstops li:last-child .rail::before{bottom:50%}
-.rstops .rail i{position:relative;width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid #e1251b}
+.rstops .rail i{position:relative;width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid var(--rc,#e1251b)}
 .rstops .nm{display:flex;align-items:center;gap:8px;font-size:15px}
 .rstops .rm{font-size:13px;font-weight:600;color:var(--mut);white-space:nowrap}
 .rstops li.past{opacity:.45}
 .rstops li.past .rail::before{background:var(--mut)}
 .rstops li.past .rail i{border-color:var(--mut)}
 .rstops li.nx .nm{font-weight:700}
-.rstops li.nx .rail i{background:#e1251b;box-shadow:0 0 0 5px rgba(225,37,27,.22)}
+.rstops li.nx .rail i{background:var(--rc,#e1251b);box-shadow:0 0 0 5px color-mix(in srgb,var(--rc,#e1251b) 25%,transparent)}
 .rstops li.mine .rail i{width:18px;height:18px;border-color:var(--ink)}
 
 /* line diagram */
@@ -359,7 +359,7 @@ addEventListener('error', e => {
 <script>
 {
 const API = 'https://api.tfl.gov.uk';
-const APP_VERSION = '1.4 (20)';
+const APP_VERSION = '1.5 (21)';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
@@ -732,6 +732,7 @@ function startVehAnim() { if (!vehTimer) vehTimer = setInterval(vehFrame, REDUCE
 
 // which lines to show vehicles for: the chosen line, or every line at a typed station
 function trackedLines() {
+  if (S.rideLines?.length) return S.rideLines.map(id => ((S.trk ||= {})[id] ||= { id, name: lineName(id) }));
   if (S.line) return [S.line];
   if (S.tab !== 'bus' && S.stop?.lineIds?.length) return S.stop.lineIds.slice(0, 5).map(id => ((S.trk ||= {})[id] ||= { id, name: lineName(id) }));
   return [];
@@ -1051,21 +1052,22 @@ function go(tab) {
   S.tab = tab; store.set('nsl_tab', tab);
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   S.line = null; S.stop = null; stopTimers(); clearMap();
-  S.tracking = null; S.ride = null;
+  S.tracking = null; S.ride = null; S.rideLines = null;
   if (tab === 'bus') busHome(); else if (tab === 'plan') planView(); else if (tab === 'settings') settingsView(); else linesView();
 }
 
 /* Underground + trains: choose line */
 async function linesView() {
-  S.line = null; S.stop = null; stopTimers(); clearMap();
+  S.line = null; S.stop = null; S.rideLines = null; stopTimers(); clearMap();
   const isTube = S.tab === 'tube';
   const modes = isTube ? 'tube' : S.railMode;
   const chips = isTube ? '' : '<div class="chips">' + RAIL_MODES.map(m => `<button data-m="${m.id}" aria-pressed="${m.id === S.railMode}">${m.name}</button>`).join('') + '</div>';
-  P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2><div id="commute"></div>${favsHtml(S.tab)}
+  P().innerHTML = `<h2>${isTube ? 'Underground' : 'Trains'}</h2><div id="commute"></div><button class="cmset" type="button" id="onTrain">I'm on a train<small>Follow it and see the stations ahead</small></button>${favsHtml(S.tab)}
     <form class="search" id="stForm"><input id="sq" placeholder="Station" aria-label="Station" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button></form>
     <ul class="list" id="stRes"></ul>
     <h3>Lines</h3>${chips}<div class="lines" id="lines"><p class="note">Loading lines…</p></div>`;
   bindFavs(); commuteCard();
+  $('#onTrain').onclick = onTrainStart;
   P().querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.railMode = b.dataset.m; store.set('nsl_rail', S.railMode); linesView(); });
   let deb;
   $('#sq').oninput = e => { clearTimeout(deb); const q = e.target.value.trim(); if (q.length < 2) { $('#stRes').innerHTML = ''; return; } deb = setTimeout(() => stationSearch(q), 350); };
@@ -1721,23 +1723,7 @@ function renderTrack() {
   document.querySelectorAll('.vmark.tracked').forEach(e => e.classList.remove('tracked'));
   v.m.getElement()?.querySelector('.vmark')?.classList.add('tracked');
   const a = v.a, arr = v.arr || [];
-  // walk the line in order from the stop it's heading for, so trains sharing an ID don't get mixed up
-  const same = x => x.vehicleId === a.vehicleId && x.destinationName === a.destinationName;
-  const info = routeMem[t.lineId], stops = [];
-  if (info) {
-    const nxt = {};
-    for (const d of ['outbound', 'inbound']) if (!a.direction || d === a.direction) for (const [id, p] of Object.entries(info.prev[d])) (nxt[p] ||= new Set()).add(id);
-    let last = -1e9, cur = a.naptanId;
-    const pick = id => arr.filter(x => same(x) && x.naptanId === id && x.timeToStation >= last).sort((x, y) => x.timeToStation - y.timeToStation)[0];
-    let x = pick(cur); const seen = new Set();
-    while (x && !seen.has(cur) && stops.length < 40) {
-      stops.push(x); seen.add(cur); last = x.timeToStation;
-      let best = null, bestId = null;
-      for (const id of nxt[cur] || []) { const c = pick(id); if (c && (!best || c.timeToStation < best.timeToStation)) { best = c; bestId = id; } }
-      x = best; cur = bestId;
-    }
-  }
-  if (!stops.length) stops.push(...arr.filter(x => same(x) && secsLeft(x) > -30).sort((x, y) => secsLeft(x) - secsLeft(y)));
+  const stops = vehStops(v);
   const name = t.bus ? a.lineName : lineName(t.lineId), color = t.bus ? '#e1251b' : colorOf(t.lineId);
   const hhmm = x => new Date(x.expectedArrival).toTimeString().slice(0, 5);
   P().innerHTML = head + `<h2>${esc(name)} to ${esc(cleanName(a.destinationName || a.towards))}</h2>
@@ -1745,7 +1731,7 @@ function renderTrack() {
       <div class="big">${esc(a.currentLocation || ('On the way to ' + cleanName(a.stationName)))}</div></div>
     <h3>Next stops</h3>
     <ol class="steps">${stops.slice(0, 14).map(x => `<li><span class="t">${esc(hhmm(x))}</span><span class="n" style="--c:${color}"></span><span><b>${esc(cleanName(x.stationName))}</b><small>${esc(fmtMins(x) === 'due' ? 'Arriving now' : 'in ' + fmtMins(x))}${x.platformName && !t.bus ? ' · ' + esc(x.platformName) : ''}</small></span></li>`).join('') || '<li><span></span><span></span><span>No more stops predicted.</span></li>'}</ol>
-    ${t.bus ? '<button class="btn" id="trRide" style="width:100%;margin-top:14px">I\'m on this bus</button>' : ''}
+    <button class="btn" id="trRide" style="width:100%;margin-top:14px">I'm on this ${what}</button>
     <button class="btn alt" id="trStop" style="width:100%;margin-top:10px">Stop tracking</button>`;
   $('#trBack').onclick = stopTracking; $('#trStop').onclick = stopTracking;
   if ($('#trRide')) $('#trRide').onclick = () => { const v = trackedVeh(); if (v) ride(v); };
@@ -1807,17 +1793,105 @@ async function findMyBus(route) {
   if (me) map.fitBounds(L.latLngBounds([[me.lat, me.lng], buses[0].v.cur || buses[0].v.next]), { padding: [60, 60], maxZoom: 16 });
 }
 
+// the stations a train (or bus) will call at, in order, from the one it's heading for
+function vehStops(v) {
+  const a = v.a, arr = v.arr || [];
+  const same = x => x.vehicleId === a.vehicleId && x.destinationName === a.destinationName;
+  const info = routeMem[v.lineId], stops = [];
+  if (info) {
+    const nxt = {};
+    for (const d of ['outbound', 'inbound']) if (!a.direction || d === a.direction) for (const [id, p] of Object.entries(info.prev[d])) (nxt[p] ||= new Set()).add(id);
+    let last = -1e9, cur = a.naptanId;
+    const pick = id => arr.filter(x => same(x) && x.naptanId === id && x.timeToStation >= last).sort((x, y) => x.timeToStation - y.timeToStation)[0];
+    let x = pick(cur); const seen = new Set();
+    while (x && !seen.has(cur) && stops.length < 40) {
+      stops.push(x); seen.add(cur); last = x.timeToStation;
+      let best = null, bestId = null;
+      for (const id of nxt[cur] || []) { const c = pick(id); if (c && (!best || c.timeToStation < best.timeToStation)) { best = c; bestId = id; } }
+      x = best; cur = bestId;
+    }
+  }
+  if (!stops.length) stops.push(...arr.filter(x => same(x) && secsLeft(x) > -30).sort((x, y) => secsLeft(x) - secsLeft(y)));
+  return stops;
+}
+
+/* ---------- on a train: which lines are near you, then which train you're on ---------- */
+async function onTrainStart() {
+  S.line = null; S.stop = null; S.tracking = null; S.ride = null; S.rideLines = null; stopTimers(); clearMap();
+  const tabName = S.tab === 'tube' ? 'Underground' : 'Trains';
+  const back = [{ t: tabName, fn: linesView }, { t: 'On a train' }];
+  P().innerHTML = crumb(back) + `<h2>On a train</h2><div id="obRes"><div class="skel"></div><div class="skel"></div></div>`;
+  bindCrumb(back);
+  const out = $('#obRes');
+  let me = null;
+  try { me = await locate(); } catch {}
+  // lines at the stations around you; or every line, to choose from
+  let lineIds = [];
+  if (me) {
+    try {
+      const r = await api(`/StopPoint?lat=${me.lat.toFixed(5)}&lon=${me.lng.toFixed(5)}&stopTypes=NaptanMetroStation,NaptanRailStation&radius=1500&modes=${tabModes().join(',')}`);
+      for (const sp of (r.stopPoints || []).sort((a, b) => a.distance - b.distance))
+        for (const g of sp.lineModeGroups || []) if (tabModes().includes(g.modeName)) for (const l of g.lineIdentifier) if (!lineIds.includes(l)) lineIds.push(l);
+    } catch {}
+  }
+  if (!$('#obRes')) return;
+  const allLines = await api(`/Line/Mode/${S.tab === 'tube' ? 'tube' : RAIL_MODES.map(m => m.id).join(',')}/Status`, 60000).catch(() => []);
+  if (!$('#obRes')) return;
+  const choose = ids => findMyTrain(ids, me);
+  if (lineIds.length) return choose(lineIds.slice(0, 4));
+  out.innerHTML = `${me ? '<p class="note">No stations close by. Which line are you on?</p>' : '<p class="note">Which line are you on? Turn on location in Settings and the app can work it out.</p>'}
+    <div class="lines">${allLines.map(l => `<button class="lineBtn" data-l="${esc(l.id)}" style="--c:${colorOf(l.id)}"><b>${esc(l.name)}</b></button>`).join('')}</div>`;
+  out.querySelectorAll('[data-l]').forEach(b => b.onclick = () => choose([b.dataset.l]));
+}
+
+async function findMyTrain(lineIds, me) {
+  const out = $('#obRes'); if (!out) return;
+  out.innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  S.line = null; S.rideLines = lineIds;
+  const mine = S.rideLines;
+  clearMap();
+  for (const id of lineIds) {
+    const info = await routeInfo(id).catch(() => null);
+    if (info) for (const seg of info.lines) glowLine(seg, { color: colorOf(id), weight: 4, opacity: .9 });
+  }
+  await drawVehicles();
+  if (S.rideLines !== mine || !$('#obRes')) return;
+  const now = Date.now();
+  const trains = [...VEH.values()].filter(v => !v.bus && lineIds.includes(v.lineId))
+    .map(v => ({ v, d: me ? me.distanceTo(v.cur || vehTarget(v, now).ll) : null }))
+    .sort((a, b) => (a.d ?? 0) - (b.d ?? 0)).slice(0, me ? 5 : 12);
+  if (!trains.length) { out.innerHTML = '<p class="note">No trains running on these lines right now.</p>'; return; }
+  const far = me && trains[0].d > 600;
+  const dist = d => d < 1000 ? Math.round(d) + ' m away' : (d / 1000).toFixed(1) + ' km away';
+  out.innerHTML = `<h3>${me ? 'Which one are you on?' : 'Pick your train'}</h3>
+    ${far ? '<p class="note">None of them is right next to you. Pick the one you\'re on or waiting for.</p>' : ''}
+    <ul class="list">` + trains.map(({ v, d }, i) => `<li><button data-t="${i}"><span class="dot" style="--c:${colorOf(v.lineId)}"></span>
+      <span>${esc(lineName(v.lineId))} to ${esc(cleanName(v.a.destinationName))}<span class="sub">${esc(v.a.currentLocation || 'Next ' + cleanName(v.a.stationName))}${d != null ? ' · ' + dist(d) : ''}${i === 0 && me && !far ? ' · <b>probably yours</b>' : ''}</span></span></button></li>`).join('') + '</ul>' +
+    `<button class="link" type="button" id="obOther" style="margin-top:10px">A different line</button>`;
+  out.querySelectorAll('[data-t]').forEach(b => b.onclick = () => ride(trains[+b.dataset.t].v));
+  $('#obOther').onclick = async () => {
+    const all = await api(`/Line/Mode/${S.tab === 'tube' ? 'tube' : RAIL_MODES.map(m => m.id).join(',')}/Status`, 60000).catch(() => []);
+    if (!$('#obRes')) return;
+    out.innerHTML = `<div class="lines">${all.map(l => `<button class="lineBtn" data-l="${esc(l.id)}" style="--c:${colorOf(l.id)}"><b>${esc(l.name)}</b></button>`).join('')}</div>`;
+    out.querySelectorAll('[data-l]').forEach(b => b.onclick = () => findMyTrain([b.dataset.l], me));
+  };
+  if (me) map.fitBounds(L.latLngBounds([[me.lat, me.lng], trains[0].v.cur || trains[0].v.next]), { padding: [60, 60], maxZoom: 16 });
+}
+
 function ride(v) {
   primeSound();
-  S.ride = { vid: v.a.vehicleId, route: v.lineId, name: v.a.lineName, to: v.a.destinationName, dest: null, passed: [], lastNext: null, every: store.get('nsl_every', 'off') === 'on' };
+  const bus = v.bus, tab = S.tab;
+  S.ride = { bus, vid: v.a.vehicleId, route: v.lineId, name: bus ? v.a.lineName : lineName(v.lineId), color: bus ? '#e1251b' : colorOf(v.lineId),
+    to: v.a.destinationName, dest: null, passed: [], lastNext: null, every: store.get('nsl_every', 'off') === 'on' };
+  if (!bus) { S.rideLines = [v.lineId]; S.line = null; S.stop = null; }
   trackVehicle(v.key, renderRide);
-  S.tracking.back = () => { S.ride = null; busHome(); };
+  S.tracking.back = () => { S.ride = null; S.rideLines = null; go(tab); };
 }
 
 const hhmm = x => new Date(x.expectedArrival).toTimeString().slice(0, 5);
 async function renderRide(force) {
   const R = S.ride, t = S.tracking; if (!R || !t) return;
-  if (force === true || !R.preds || Date.now() - R.t > 20000) {
+  if (R.bus && (force === true || !R.preds || Date.now() - R.t > 20000)) {
     try {
       const p = await api(`/Vehicle/${encodeURIComponent(R.vid)}/Arrivals`);
       if (S.ride !== R) return;
@@ -1826,8 +1900,11 @@ async function renderRide(force) {
     } catch {}
   }
   if (S.ride !== R) return;
+  const v = trackedVeh();
+  if (!R.bus && v) R.preds = vehStops(v);
   const preds = (R.preds || []).filter(x => secsLeft(x) > -20);
   const next = preds[0];
+  const word = R.bus ? 'stop' : 'station';
 
   // stops it has gone past drop out of the predictions; keep them to show greyed out
   if (R.lastNext && (!next || R.lastNext.naptanId !== next.naptanId)) {
@@ -1835,43 +1912,45 @@ async function renderRide(force) {
   }
   if (next && (!R.lastNext || R.lastNext.naptanId !== next.naptanId)) {
     R.lastNext = next;
-    if (R.every && !(R.dest && next.naptanId === R.dest.id)) announce(`Next stop: ${cleanName(next.stationName)}.`);
+    if (R.every && !(R.dest && next.naptanId === R.dest.id)) announce(R.bus ? `Next stop: ${cleanName(next.stationName)}.` : `The next station is ${cleanName(next.stationName)}.`);
   }
   if (R.dest && next && next.naptanId === R.dest.id && !R.alerted) {
     R.alerted = true;
-    announce(`The next stop is ${cleanName(next.stationName)}. This is your stop.`);
+    announce(`The next ${word} is ${cleanName(next.stationName)}. This is your stop.`);
     buzz(); try { navigator.vibrate?.([200, 100, 200]); } catch {}
-    toast(`Your stop is next: ${cleanName(next.stationName)}`);
+    toast(`Your ${word} is next: ${cleanName(next.stationName)}`);
   }
 
-  // keep the bus marked on the map
-  const v = trackedVeh();
   document.querySelectorAll('.vmark.tracked').forEach(e => e.classList.remove('tracked'));
   v?.m.getElement()?.querySelector('.vmark')?.classList.add('tracked');
 
   const scroll = $('#panel').scrollTop;
-  const letter = x => x.platformName && x.platformName !== 'null' ? `<span class="letter sm">${esc(x.platformName)}</span>` : '<span class="letter sm">•</span>';
+  const mark = x => R.bus ? (x.platformName && x.platformName !== 'null' ? `<span class="letter sm">${esc(x.platformName)}</span>` : '<span class="letter sm">•</span>') : '';
   const destIdx = R.dest ? preds.findIndex(x => x.naptanId === R.dest.id) : -1;
+  const plural = n => `${n} ${word}${n === 1 ? '' : 's'}`;
   let head;
-  if (!next) head = `<div class="track gone"><b>End of the route</b><p class="note" style="margin:6px 0 0">This bus has no more stops predicted.</p></div>`;
+  if (!next) head = `<div class="track gone"><b>End of the line</b><p class="note" style="margin:6px 0 0">No more ${word}s predicted for this ${R.bus ? 'bus' : 'train'}.</p></div>`;
   else head = `<div class="ride">
-      <small>Next stop</small>
-      <div class="rnext">${letter(next)}<b>${esc(cleanName(next.stationName))}</b><span class="rmin">${esc(fmtMins(next) === 'due' ? 'Now' : fmtMins(next))}</span></div>
+      <small>Next ${word}</small>
+      <div class="rnext">${mark(next)}<b>${esc(cleanName(next.stationName))}</b><span class="rmin">${esc(fmtMins(next) === 'due' ? 'Now' : fmtMins(next))}</span></div>
+      ${!R.bus && next.platformName ? `<div class="rdest">${esc(next.platformName)}</div>` : ''}
       ${R.dest ? (destIdx >= 0
-        ? `<div class="rdest">Your stop: <b>${esc(R.dest.name)}</b> · ${destIdx === 0 ? 'next' : `${destIdx + 1} stops, ${esc(fmtMins(preds[destIdx]))}`}</div>`
-        : `<div class="rdest">Your stop: <b>${esc(R.dest.name)}</b>${R.passed.some(p => p.naptanId === R.dest.id) ? ' · passed' : ''}</div>`)
-        : '<div class="rdest">Tap your stop below to be told before you get there.</div>'}
+        ? `<div class="rdest">Your ${word}: <b>${esc(R.dest.name)}</b> · ${destIdx === 0 ? 'next' : `${plural(destIdx + 1)}, ${esc(fmtMins(preds[destIdx]))}`}</div>`
+        : `<div class="rdest">Your ${word}: <b>${esc(R.dest.name)}</b>${R.passed.some(p => p.naptanId === R.dest.id) ? ' · passed' : ''}</div>`)
+        : `<div class="rdest">Tap your ${word} below to be told before you get there.</div>`}
     </div>`;
-  P().innerHTML = `<div class="crumb"><button type="button" id="trBack">Buses</button></div>
+  P().innerHTML = `<div class="crumb"><button type="button" id="trBack">${R.bus ? 'Buses' : S.tab === 'tube' ? 'Underground' : 'Trains'}</button></div>
     <h2>${esc(R.name)} to ${esc(cleanName(R.to))}</h2>
     ${head}
-    <div class="chips" style="margin-top:12px"><button type="button" id="rEvery" aria-pressed="${R.every}">Announce every stop</button></div>
-    <ol class="rstops">
+    <div class="chips" style="margin-top:12px"><button type="button" id="rEvery" aria-pressed="${R.every}">Announce every ${word}</button></div>
+    <ol class="rstops" style="--rc:${R.color}">
       ${R.passed.slice(-3).map(x => `<li class="past"><span class="t">${esc(hhmm(x))}</span><span class="rail"><i></i></span><span class="nm">${esc(cleanName(x.stationName))}</span></li>`).join('')}
-      ${preds.map((x, i) => `<li class="${i === 0 ? 'nx' : ''}${R.dest && x.naptanId === R.dest.id ? ' mine' : ''}"><button type="button" data-p="${i}"><span class="t">${esc(hhmm(x))}</span><span class="rail"><i></i></span><span class="nm">${letter(x)}${esc(cleanName(x.stationName))}${R.dest && x.naptanId === R.dest.id ? '<span class="tag">Your stop</span>' : ''}</span><span class="rm">${esc(fmtMins(x) === 'due' ? 'now' : fmtMins(x))}</span></button></li>`).join('')}
+      ${preds.map((x, i) => `<li class="${i === 0 ? 'nx' : ''}${R.dest && x.naptanId === R.dest.id ? ' mine' : ''}"><button type="button" data-p="${i}"><span class="t">${esc(hhmm(x))}</span><span class="rail"><i></i></span><span class="nm">${mark(x)}${esc(cleanName(x.stationName))}${R.dest && x.naptanId === R.dest.id ? `<span class="tag">Your ${word}</span>` : ''}</span><span class="rm">${esc(fmtMins(x) === 'due' ? 'now' : fmtMins(x))}</span></button></li>`).join('')}
     </ol>
+    ${!R.bus && S.tab === 'tube' ? '<p class="note">No signal in a tunnel? Times keep counting down and update when you\'re back in range.</p>' : ''}
     <button class="btn alt" id="rOff" style="width:100%;margin-top:14px">I've got off</button>`;
   $('#panel').scrollTop = scroll;
+  $('.ride')?.style.setProperty('box-shadow', `inset 6px 0 0 ${R.color}`);
   $('#trBack').onclick = stopRide; $('#rOff').onclick = stopRide;
   $('#rEvery').onclick = () => { R.every = !R.every; store.set('nsl_every', R.every ? 'on' : 'off'); primeSound(); buzz(); renderRide(); };
   P().querySelectorAll('[data-p]').forEach(b => b.onclick = () => setRideDest(preds[+b.dataset.p]));
@@ -1892,7 +1971,7 @@ async function setRideDest(x) {
     const at = new Date(new Date(x.expectedArrival).getTime() - 90000);
     if (at - Date.now() < 15000) return;
     R.notif = 900000 + Math.floor(Math.random() * 99999);
-    await LN.schedule({ notifications: [{ id: R.notif, title: 'Your stop is coming up', body: `${R.dest.name} in about 2 minutes. Get ready to press the bell.`, schedule: { at, allowWhileIdle: true } }] });
+    await LN.schedule({ notifications: [{ id: R.notif, title: 'Your stop is coming up', body: `${R.dest.name} in about 2 minutes. ${R.bus ? 'Get ready to press the bell.' : 'Get ready to get off.'}`, schedule: { at, allowWhileIdle: true } }] });
   } catch {}
 }
 function cancelRideAlert() {
